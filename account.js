@@ -26,6 +26,11 @@
   const anonKey = document.querySelector('meta[name="supabase-anon-key"]').content.trim();
   const translationUrl = document.querySelector('meta[name="translation-api-url"]').content.trim();
   const assessmentUrl = translationUrl.replace(/\/api\/translate\/?$/, "/api/assessment");
+  const expiredConfirmationLink = (() => {
+    const searchError = new URLSearchParams(window.location.search).get("error_code");
+    const hashError = new URLSearchParams(window.location.hash.slice(1)).get("error_code");
+    return searchError === "otp_expired" || hashError === "otp_expired";
+  })();
   const supabaseReady = (() => {
     try {
       const url = new URL(authUrl);
@@ -60,6 +65,7 @@
   let currentSession = null;
   let currentDisplayName = "";
   let authMode = "signin";
+  let canResendConfirmation = false;
   let activeTest = null;
   let activeCertificate = null;
   let currentProgress = null;
@@ -106,6 +112,7 @@
     authPasswordConfirm.required = isPasswordUpdate;
     authPassword.autocomplete = isSignup || isPasswordUpdate ? "new-password" : "current-password";
     $("resetPassword").hidden = isSignup || isPasswordUpdate;
+    $("resendConfirmation").hidden = isSignup || isPasswordUpdate || !canResendConfirmation;
     if (clearMessage) setAuthMessage("");
   };
 
@@ -455,6 +462,7 @@
     else if (mode === "signup") displayName.focus();
     else authPassword.focus();
   };
+  const authRedirectUrl = () => `${window.location.origin}${window.location.pathname}`;
 
   document.addEventListener("app-language-change", () => {
     setAccountMessage(accountMessage.key, accountMessage.values);
@@ -533,7 +541,7 @@
                 privacy_notice_version: "v1",
                 privacy_accepted_at: new Date().toISOString()
               },
-              emailRedirectTo: window.location.href
+              emailRedirectTo: authRedirectUrl()
             }
           });
           if (response.error) throw response.error;
@@ -541,6 +549,8 @@
             authDialog.close();
             setAuthMessage("");
           } else {
+            canResendConfirmation = true;
+            setAuthMode("signin", false);
             setAuthMessage("authCreatedConfirm");
           }
         } else {
@@ -564,9 +574,42 @@
           }
         }
       } catch (error) {
-        setAuthMessage("authSubmitFailed");
+        if (error && (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message || ""))) {
+          canResendConfirmation = true;
+          setAuthMode("signin", false);
+          setAuthMessage("authEmailNotConfirmed");
+        } else {
+          setAuthMessage("authSubmitFailed");
+        }
       } finally {
         $("authSubmit").disabled = false;
+      }
+    });
+
+    $("resendConfirmation").addEventListener("click", async () => {
+      const email = authEmail.value.trim();
+      if (!email) {
+        setAuthMessage("authResendEnterEmail");
+        authEmail.focus();
+        return;
+      }
+
+      const resendButton = $("resendConfirmation");
+      resendButton.disabled = true;
+      setAuthMessage("authResendLoading");
+      try {
+        const response = await supabaseClient.auth.resend({
+          type: "signup",
+          email,
+          options: { emailRedirectTo: authRedirectUrl() }
+        });
+        if (response.error) throw response.error;
+        canResendConfirmation = true;
+        setAuthMessage("authResent");
+      } catch (error) {
+        setAuthMessage("authResendFailed");
+      } finally {
+        resendButton.disabled = false;
       }
     });
 
@@ -579,7 +622,7 @@
       $("resetPassword").disabled = true;
       try {
         const response = await supabaseClient.auth.resetPasswordForEmail(authEmail.value.trim(), {
-          redirectTo: window.location.href
+          redirectTo: authRedirectUrl()
         });
         setAuthMessage(response.error ? "resetFailed" : "resetSent");
       } catch (error) {
@@ -646,5 +689,11 @@
       console.error("Could not initialize learner account.");
       setAccountMessage("accountInitializeFailed");
     });
+
+    if (expiredConfirmationLink) {
+      canResendConfirmation = true;
+      openAuth("signin");
+      setAuthMessage("authConfirmationExpired");
+    }
   }
 })();

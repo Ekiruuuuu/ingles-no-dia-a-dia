@@ -15,7 +15,7 @@ The interface defaults to Brazilian Portuguese and can be switched to English. T
 2. In GitHub **Settings → Pages**, publish from the repository branch and root folder.
 3. Create a Supabase project. In its SQL Editor, run `supabase/schema.sql`.
 4. Run the local `supabase/seed.sql` in the SQL Editor to load the private answer key. This file is intentionally ignored by Git; do not commit it to a public repository.
-5. In Supabase **Authentication → URL Configuration**, set the site URL and add the full GitHub Pages URL (including the repository path) to the allowed redirect URLs. Email confirmation and password reset use this redirect.
+5. In Supabase **Authentication → URL Configuration**, set the site URL and add the full GitHub Pages URL (including the repository path) to the allowed redirect URLs. Email confirmation and password reset use this redirect. If a signup confirmation link expires, the app lets the user request a new one from the sign-in dialog.
 6. Import the same GitHub repository into Vercel and deploy from its root.
 7. Add these Vercel environment variables for Production (and Preview if needed):
    - `ANTHROPIC_API_KEY`: API key from the Anthropic Console.

@@ -49,6 +49,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
 input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
 .auth-fields{display:grid;gap:12px}
 .auth-fields label{font-size:.92rem}
+.auth-fields label[hidden]{display:none}
 .auth-fields input{display:block;margin-top:5px}
 .consent{display:flex;align-items:flex-start;gap:9px}
 .consent input{width:auto;margin:4px 0 0}
@@ -244,6 +245,7 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
   <div class="row">
     <button id="toggleAuthMode" type="button" data-i18n="createAccount">Criar uma conta</button>
     <button id="resetPassword" type="button" data-i18n="forgotPassword">Esqueci a senha</button>
+    <button id="resendConfirmation" type="button" hidden data-i18n="resendConfirmation">Reenviar email de confirmação</button>
   </div>
 </dialog>
 
