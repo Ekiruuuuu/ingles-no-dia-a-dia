@@ -1,5 +1,6 @@
 (() => {
   const $ = id => document.getElementById(id);
+  const t = (key, values) => window.appI18n.t(key, values);
   const accountStatus = $("accountStatus");
   const signedOut = $("signedOut");
   const signedIn = $("signedIn");
@@ -48,27 +49,37 @@
     }
   })();
 
-  const levelNames = {
-    A1: "Iniciante",
-    A2: "Básico",
-    B1: "Intermediário",
-    B2: "Intermediário avançado",
-    C1: "Avançado"
+  const levelNameKeys = {
+    A1: "levelBeginner",
+    A2: "levelBasic",
+    B1: "levelIntermediate",
+    B2: "levelUpperIntermediate",
+    C1: "levelAdvanced"
   };
   let supabaseClient = null;
   let currentSession = null;
   let currentDisplayName = "";
   let authMode = "signin";
   let activeTest = null;
+  let activeCertificate = null;
+  let currentProgress = null;
+  let lastTestResult = null;
   let assessmentBusy = false;
+  const accountMessage = { key: "accountLoading", values: {} };
+  const authMessageState = { key: "", values: {} };
+  const learningMessageState = { key: "", values: {} };
+  const assessmentMessageState = { key: "", values: {} };
 
-  const setAccountMessage = message => {
-    accountStatus.textContent = message;
+  const setTranslatedMessage = (element, state, key, values = {}) => {
+    state.key = key;
+    state.values = values;
+    element.textContent = key ? t(key, values) : "";
   };
-
-  const setAuthMessage = message => {
-    authMessage.textContent = message;
-  };
+  const setAccountMessage = (key, values) => setTranslatedMessage(accountStatus, accountMessage, key, values);
+  const setAuthMessage = (key, values) => setTranslatedMessage(authMessage, authMessageState, key, values);
+  const setLearningMessage = (key, values) => setTranslatedMessage($("learningStatus"), learningMessageState, key, values);
+  const setAssessmentMessage = (key, values) => setTranslatedMessage(assessmentStatus, assessmentMessageState, key, values);
+  const getLevelName = level => t(levelNameKeys[level] || "levelBeginner");
 
   const makeElement = (tag, text, className) => {
     const element = document.createElement(tag);
@@ -77,13 +88,13 @@
     return element;
   };
 
-  const setAuthMode = mode => {
+  const setAuthMode = (mode, clearMessage = true) => {
     authMode = mode;
     const isSignup = mode === "signup";
     const isPasswordUpdate = mode === "update_password";
-    $("authTitle").textContent = isPasswordUpdate ? "Criar nova senha" : isSignup ? "Criar sua conta" : "Entrar";
-    $("authSubmit").textContent = isPasswordUpdate ? "Salvar nova senha" : isSignup ? "Criar conta" : "Entrar";
-    $("toggleAuthMode").textContent = isSignup ? "Já tenho uma conta" : "Criar uma conta";
+    $("authTitle").textContent = isPasswordUpdate ? t("authNewPasswordTitle") : isSignup ? t("authCreateTitle") : t("signIn");
+    $("authSubmit").textContent = isPasswordUpdate ? t("authSavePassword") : isSignup ? t("createAccount") : t("signIn");
+    $("toggleAuthMode").textContent = isSignup ? t("authToggleExisting") : t("authToggleCreate");
     $("toggleAuthMode").hidden = isPasswordUpdate;
     displayNameField.hidden = !isSignup;
     displayName.required = isSignup;
@@ -95,7 +106,7 @@
     authPasswordConfirm.required = isPasswordUpdate;
     authPassword.autocomplete = isSignup || isPasswordUpdate ? "new-password" : "current-password";
     $("resetPassword").hidden = isSignup || isPasswordUpdate;
-    setAuthMessage("");
+    if (clearMessage) setAuthMessage("");
   };
 
   const updateSignedInState = async session => {
@@ -109,7 +120,7 @@
       assessmentPanel.hidden = true;
       activeTest = null;
       currentDisplayName = "";
-      setAccountMessage("Crie uma conta ou entre para salvar seu progresso.");
+      setAccountMessage("accountLoggedOut");
       return;
     }
 
@@ -118,7 +129,7 @@
     $("accountEmail").textContent = user.email || "";
     currentDisplayName = user.user_metadata && user.user_metadata.display_name || user.email || "Aluno";
     $("accountName").textContent = currentDisplayName;
-    setAccountMessage("Carregando seu progresso…");
+    setAccountMessage("accountLoadingProgress");
 
     const profileResponse = await supabaseClient
       .from("profiles")
@@ -134,12 +145,12 @@
     if (assessmentReady) {
       const progress = await callAssessment({ action: "list" });
       renderProgress(progress);
-      $("learningStatus").textContent = "";
+      setLearningMessage("");
     } else {
       renderProgress({ attempts: [], certificates: [] });
-      $("learningStatus").textContent = "Os testes serão liberados quando a API do Vercel estiver configurada.";
+      setLearningMessage("learningApiUnavailable");
     }
-    setAccountMessage("Conta conectada. Seu progresso fica salvo na sua conta.");
+    setAccountMessage("accountConnected");
   };
 
   const getSession = async () => {
@@ -186,30 +197,31 @@
   };
 
   const assessmentErrorMessage = error => {
-    if (error && error.code === "auth_required") return "Sua sessão expirou. Entre novamente.";
-    if (error && error.code === "assessment_not_ready") return "Este nível ainda está sendo preparado. Tente novamente mais tarde.";
-    if (error && error.code === "invalid_test") return "Este teste expirou. Inicie um novo teste.";
-    if (error && error.code === "invalid_answers") return "Responda às 10 questões antes de enviar.";
-    if (error && error.code === "service_unavailable") return "O serviço ainda não está configurado. Confira as instruções de implantação.";
-    if (error && error.code === "connection_error") return error.message;
-    return "Não foi possível concluir. Verifique sua conexão e tente novamente.";
+    if (error && error.code === "auth_required") return "assessmentSessionExpired";
+    if (error && error.code === "assessment_not_ready") return "assessmentNotReady";
+    if (error && error.code === "invalid_test") return "assessmentInvalidTest";
+    if (error && error.code === "invalid_answers") return "assessmentInvalidAnswers";
+    if (error && error.code === "service_unavailable") return "assessmentServiceUnavailable";
+    if (error && error.code === "connection_error") return "assessmentConnectionError";
+    return "assessmentGenericError";
   };
 
   const renderProgress = progress => {
     const attempts = Array.isArray(progress.attempts) ? progress.attempts : [];
     const certificates = Array.isArray(progress.certificates) ? progress.certificates : [];
+    currentProgress = { attempts, certificates };
     $("attemptCount").textContent = String(attempts.length);
     $("certificateCount").textContent = String(certificates.length);
 
     const certificateList = $("certificateList");
     certificateList.replaceChildren();
     if (!certificates.length) {
-      certificateList.append(makeElement("li", "Você ainda não tem certificados. Passe em um teste para ganhar o primeiro.", "hint"));
+      certificateList.append(makeElement("li", t("noCertificates"), "hint"));
     } else {
       certificates.forEach(certificate => {
         const item = makeElement("li", null, "list-item");
         const details = makeElement("span", `${certificate.level} · ${certificate.score}% · ${formatDate(certificate.issued_at)}`);
-        const button = makeElement("button", "Ver certificado");
+        const button = makeElement("button", t("certificateView"));
         button.type = "button";
         button.addEventListener("click", () => openCertificate(certificate));
         item.append(details, button);
@@ -220,10 +232,10 @@
     const attemptList = $("attemptList");
     attemptList.replaceChildren();
     if (!attempts.length) {
-      attemptList.append(makeElement("li", "Seus resultados aparecerão aqui depois do primeiro teste.", "hint"));
+      attemptList.append(makeElement("li", t("noResults"), "hint"));
     } else {
       attempts.slice(0, 10).forEach(attempt => {
-        const result = attempt.passed ? "Aprovado" : "Continue praticando";
+        const result = t(attempt.passed ? "attemptPassed" : "attemptKeepPracticing");
         attemptList.append(makeElement(
           "li",
           `${attempt.level} · ${attempt.score}% · ${result} · ${formatDate(attempt.created_at)}`,
@@ -235,28 +247,36 @@
 
   const formatDate = value => {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("pt-BR");
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(window.appI18n.locale);
   };
 
   const createCertificateContent = (container, certificate) => {
     container.replaceChildren();
-    container.append(makeElement("p", "INGLÊS NO DIA A DIA", "eyebrow"));
-    container.append(makeElement("h2", "Certificado de marco de aprendizagem"));
-    container.append(makeElement("p", "Concedido a"));
+    container.append(makeElement("p", t("certificateEyebrow"), "eyebrow"));
+    container.append(makeElement("h2", t("certificateMilestone")));
+    container.append(makeElement("p", t("certificateAwarded")));
     container.append(makeElement("p", currentDisplayName, "certificate-name"));
     container.append(makeElement(
       "p",
-      `por concluir a avaliação de inglês nível ${certificate.level} — ${levelNames[certificate.level] || ""}, com ${certificate.score}% de aproveitamento.`
+      t("certificateFor", {
+        level: certificate.level,
+        levelName: getLevelName(certificate.level),
+        score: certificate.score
+      })
     ));
-    container.append(makeElement("p", `Emitido em ${formatDate(certificate.issued_at)} · Código ${certificate.certificate_code}`, "certificate-code"));
+    container.append(makeElement("p", t("certificateIssued", {
+      date: formatDate(certificate.issued_at),
+      code: certificate.certificate_code
+    }), "certificate-code"));
     container.append(makeElement(
       "p",
-      "Certificado interno, não acreditado. Avalia vocabulário, gramática e leitura em um teste curto; não equivale a uma certificação oficial do CEFR nem comprova todas as habilidades do idioma.",
+      t("certificateDisclaimer"),
       "hint"
     ));
   };
 
   const openCertificate = certificate => {
+    activeCertificate = certificate;
     createCertificateContent($("certificatePreview"), certificate);
     createCertificateContent($("certificatePrint"), certificate);
     certificateDialog.showModal();
@@ -267,17 +287,24 @@
     const answered = activeTest.questions.filter(question =>
       document.querySelector(`input[name="answer-${question.id}"]:checked`)
     ).length;
-    $("assessmentProgress").textContent = `${answered}/${activeTest.questions.length} respondidas`;
+    $("assessmentProgress").textContent = t("answeredProgress", { answered, total: activeTest.questions.length });
     submitAssessment.disabled = assessmentBusy || answered !== activeTest.questions.length;
   };
 
-  const renderTest = test => {
+  const renderTest = (test, preserveAnswers = false) => {
+    const selectedAnswers = new Map();
+    if (preserveAnswers && activeTest) {
+      activeTest.questions.forEach(question => {
+        const selected = document.querySelector(`input[name="answer-${question.id}"]:checked`);
+        if (selected) selectedAnswers.set(question.id, selected.value);
+      });
+    }
     activeTest = test;
     assessmentQuestions.replaceChildren();
     assessmentQuestions.hidden = false;
     assessmentResult.hidden = true;
     assessmentResult.replaceChildren();
-    assessmentStatus.textContent = "Sem cronômetro; esta sessão expira após 60 minutos. Responda às 10 perguntas. Você precisa de 80% para receber o certificado.";
+    setAssessmentMessage("testInstructions");
 
     test.questions.forEach((question, questionIndex) => {
       const fieldset = makeElement("fieldset", null, "test-question");
@@ -289,6 +316,7 @@
         input.type = "radio";
         input.name = `answer-${question.id}`;
         input.value = String(optionIndex);
+        input.checked = selectedAnswers.get(question.id) === input.value;
         input.addEventListener("change", updateAnswerProgress);
         label.append(input, makeElement("span", option));
         fieldset.append(label);
@@ -296,8 +324,8 @@
       assessmentQuestions.append(fieldset);
     });
 
-    $("assessmentHeading").textContent = `Teste ${test.level} · ${levelNames[test.level]}`;
-    $("submitAssessment").textContent = "Enviar respostas";
+    $("assessmentHeading").textContent = t("testTitle", { level: test.level, levelName: getLevelName(test.level) });
+    $("submitAssessment").textContent = t("submitAnswers");
     $("submitAssessment").disabled = true;
     assessmentPanel.hidden = false;
     updateAnswerProgress();
@@ -307,17 +335,18 @@
   const startTest = async level => {
     if (!assessmentReady || assessmentBusy) return;
     assessmentBusy = true;
+    lastTestResult = null;
     document.querySelectorAll(".startTest").forEach(button => { button.disabled = true; });
-    $("learningStatus").textContent = "Preparando seu teste…";
+    setLearningMessage("testPreparing");
     try {
       const test = await callAssessment({ action: "start", level });
       if (!Array.isArray(test.questions) || test.questions.length !== 10 || !test.testToken) {
         throw new Error("Invalid assessment response.");
       }
-      $("learningStatus").textContent = "";
+      setLearningMessage("");
       renderTest(test);
     } catch (error) {
-      $("learningStatus").textContent = assessmentErrorMessage(error);
+      setLearningMessage(assessmentErrorMessage(error));
     } finally {
       assessmentBusy = false;
       document.querySelectorAll(".startTest").forEach(button => {
@@ -333,14 +362,14 @@
       return selected ? { questionId: question.id, choiceIndex: Number(selected.value) } : null;
     });
     if (answers.some(answer => !answer)) {
-      assessmentStatus.textContent = "Responda às 10 questões antes de enviar.";
+      setAssessmentMessage("testQuestionsRequired");
       return;
     }
 
     assessmentBusy = true;
     submitAssessment.disabled = true;
     document.querySelectorAll("#assessmentQuestions input").forEach(input => { input.disabled = true; });
-    assessmentStatus.textContent = "Corrigindo seu teste…";
+    setAssessmentMessage("testCorrecting");
     try {
       const result = await callAssessment({
         action: "submit",
@@ -351,10 +380,10 @@
       try {
         await refreshProgress();
       } catch (error) {
-        setAccountMessage("Seu resultado foi salvo, mas não foi possível atualizar o resumo agora.");
+        setAccountMessage("accountSavedNoRefresh");
       }
     } catch (error) {
-      assessmentStatus.textContent = assessmentErrorMessage(error);
+      setAssessmentMessage(assessmentErrorMessage(error));
       document.querySelectorAll("#assessmentQuestions input").forEach(input => { input.disabled = false; });
       updateAnswerProgress();
     } finally {
@@ -365,29 +394,35 @@
   };
 
   const showTestResult = result => {
+    lastTestResult = result;
     const attempt = result.attempt;
     if (!attempt) throw new Error("Assessment response has no attempt.");
     assessmentQuestions.hidden = true;
     assessmentResult.replaceChildren();
     assessmentResult.hidden = false;
-    assessmentStatus.textContent = "";
-    assessmentResult.append(makeElement("h3", attempt.passed ? "Parabéns, você passou!" : "Bom esforço — continue praticando!"));
+    setAssessmentMessage("");
+    assessmentResult.append(makeElement("h3", t(attempt.passed ? "testPassed" : "testKeepGoing")));
     assessmentResult.append(makeElement(
       "p",
-      `Você acertou ${attempt.correct_count} de ${attempt.question_count} questões (${attempt.score}%). A nota necessária é ${result.passMark}%.`
+      t("testScore", {
+        correct: attempt.correct_count,
+        total: attempt.question_count,
+        score: attempt.score,
+        passMark: result.passMark
+      })
     ));
 
     if (Array.isArray(result.review)) {
       const details = makeElement("details", null, "answer-review");
-      details.append(makeElement("summary", "Revisar respostas"));
+      details.append(makeElement("summary", t("reviewAnswers")));
       result.review.forEach((item, index) => {
         const reviewItem = makeElement("div", null, "answer-review-item");
         reviewItem.append(makeElement("strong", `${index + 1}. ${item.question}`));
         if (item.correct) {
-          reviewItem.append(makeElement("p", `Correta: ${item.options[item.correctChoice]}`));
+          reviewItem.append(makeElement("p", t("correctAnswer", { answer: item.options[item.correctChoice] })));
         } else {
-          reviewItem.append(makeElement("p", `Sua resposta: ${item.options[item.selectedChoice]}`));
-          reviewItem.append(makeElement("p", `Resposta correta: ${item.options[item.correctChoice]}`));
+          reviewItem.append(makeElement("p", t("yourAnswer", { answer: item.options[item.selectedChoice] })));
+          reviewItem.append(makeElement("p", t("correctAnswerLabel", { answer: item.options[item.correctChoice] })));
         }
         details.append(reviewItem);
       });
@@ -395,15 +430,15 @@
     }
 
     if (result.certificate) {
-      const certificateButton = makeElement("button", "Ver e imprimir meu certificado");
+      const certificateButton = makeElement("button", t("viewPrintCertificate"));
       certificateButton.type = "button";
       certificateButton.addEventListener("click", () => openCertificate(result.certificate));
       assessmentResult.append(certificateButton);
     } else {
-      assessmentResult.append(makeElement("p", "Você pode tentar novamente quando quiser. Cada tentativa ajuda a acompanhar seu progresso.", "hint"));
+      assessmentResult.append(makeElement("p", t("retryMessage"), "hint"));
     }
     activeTest = null;
-    $("assessmentProgress").textContent = `${attempt.question_count}/${attempt.question_count} concluídas`;
+    $("assessmentProgress").textContent = t("completedProgress", { total: attempt.question_count });
     submitAssessment.disabled = true;
   };
 
@@ -421,13 +456,29 @@
     else authPassword.focus();
   };
 
+  document.addEventListener("app-language-change", () => {
+    setAccountMessage(accountMessage.key, accountMessage.values);
+    setAuthMode(authMode, false);
+    setAuthMessage(authMessageState.key, authMessageState.values);
+    setLearningMessage(learningMessageState.key, learningMessageState.values);
+    const previousAssessmentMessage = { ...assessmentMessageState };
+    if (activeTest && !assessmentBusy) renderTest(activeTest, true);
+    else if (lastTestResult) showTestResult(lastTestResult);
+    setAssessmentMessage(previousAssessmentMessage.key, previousAssessmentMessage.values);
+    if (currentProgress) renderProgress(currentProgress);
+    if (certificateDialog.open && activeCertificate) {
+      createCertificateContent($("certificatePreview"), activeCertificate);
+      createCertificateContent($("certificatePrint"), activeCertificate);
+    }
+  });
+
   if (!supabaseReady) {
-    setAccountMessage("Configure o projeto Supabase para habilitar contas. Veja o guia de implantação.");
+    setAccountMessage("accountNotConfigured");
     $("openSignup").disabled = true;
     $("openSignin").disabled = true;
     document.querySelectorAll(".startTest").forEach(button => { button.disabled = true; });
   } else if (!window.supabase || typeof window.supabase.createClient !== "function") {
-    setAccountMessage("Não foi possível carregar o sistema de contas. Verifique sua conexão e tente atualizar a página.");
+    setAccountMessage("accountLibraryError");
     $("openSignup").disabled = true;
     $("openSignin").disabled = true;
     document.querySelectorAll(".startTest").forEach(button => { button.disabled = true; });
@@ -458,10 +509,10 @@
       $("signOut").disabled = true;
       try {
         const response = await supabaseClient.auth.signOut();
-        if (response.error) setAccountMessage("Não foi possível sair da conta. Tente novamente.");
-        else setAccountMessage("Você saiu da sua conta.");
+        if (response.error) setAccountMessage("signOutFailed");
+        else setAccountMessage("signedOut");
       } catch (error) {
-        setAccountMessage("Não foi possível sair da conta. Verifique sua conexão e tente novamente.");
+        setAccountMessage("signOutConnectionFailed");
       } finally {
         $("signOut").disabled = false;
       }
@@ -470,7 +521,7 @@
     authForm.addEventListener("submit", async event => {
       event.preventDefault();
       $("authSubmit").disabled = true;
-      setAuthMessage(authMode === "signup" ? "Criando sua conta…" : "Entrando…");
+      setAuthMessage(authMode === "signup" ? "authCreateLoading" : "authSignInLoading");
       try {
         if (authMode === "signup") {
           const response = await supabaseClient.auth.signUp({
@@ -490,18 +541,18 @@
             authDialog.close();
             setAuthMessage("");
           } else {
-            setAuthMessage("Conta criada. Confira seu email para confirmar o cadastro e depois entre.");
+            setAuthMessage("authCreatedConfirm");
           }
         } else {
           if (authMode === "update_password") {
             if (authPassword.value !== authPasswordConfirm.value) {
-              setAuthMessage("As senhas não coincidem.");
+              setAuthMessage("passwordMismatch");
               return;
             }
             const response = await supabaseClient.auth.updateUser({ password: authPassword.value });
             if (response.error) throw response.error;
             authDialog.close();
-            setAccountMessage("Sua senha foi atualizada.");
+            setAccountMessage("passwordUpdated");
           } else {
             const response = await supabaseClient.auth.signInWithPassword({
               email: authEmail.value.trim(),
@@ -513,7 +564,7 @@
           }
         }
       } catch (error) {
-        setAuthMessage("Não foi possível concluir. Confira email e senha e tente novamente.");
+        setAuthMessage("authSubmitFailed");
       } finally {
         $("authSubmit").disabled = false;
       }
@@ -521,7 +572,7 @@
 
     $("resetPassword").addEventListener("click", async () => {
       if (!authEmail.value.trim()) {
-        setAuthMessage("Digite seu email para receber o link de redefinição.");
+        setAuthMessage("resetEnterEmail");
         authEmail.focus();
         return;
       }
@@ -530,11 +581,9 @@
         const response = await supabaseClient.auth.resetPasswordForEmail(authEmail.value.trim(), {
           redirectTo: window.location.href
         });
-        setAuthMessage(response.error
-          ? "Não foi possível enviar o email. Confira o endereço e tente novamente."
-          : "Se o email estiver cadastrado, você receberá um link para redefinir a senha.");
+        setAuthMessage(response.error ? "resetFailed" : "resetSent");
       } catch (error) {
-        setAuthMessage("Não foi possível enviar o email. Verifique sua conexão e tente novamente.");
+        setAuthMessage("resetFailed");
       } finally {
         $("resetPassword").disabled = false;
       }
@@ -560,21 +609,21 @@
         link.download = "meus-dados-ingles-no-dia-a-dia.json";
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setAccountMessage("Seu arquivo de dados foi baixado.");
+        setAccountMessage("exportSuccess");
       } catch (error) {
-        setAccountMessage("Não foi possível baixar seus dados agora.");
+        setAccountMessage("exportFailed");
       } finally {
         $("exportData").disabled = false;
       }
     });
 
     $("deleteAccount").addEventListener("click", async () => {
-      if (!window.confirm("Excluir sua conta apagará seu perfil, resultados e certificados. Esta ação não pode ser desfeita. Deseja continuar?")) return;
+      if (!window.confirm(t("deleteConfirm"))) return;
       $("deleteAccount").disabled = true;
       try {
         await callAssessment({ action: "delete_account" });
         await supabaseClient.auth.signOut({ scope: "local" });
-        setAccountMessage("Sua conta e seus dados foram excluídos.");
+        setAccountMessage("accountDeleted");
       } catch (error) {
         setAccountMessage(assessmentErrorMessage(error));
       } finally {
@@ -588,14 +637,14 @@
         if (event === "PASSWORD_RECOVERY") openAuth("update_password");
         updateSignedInState(session).catch(error => {
           console.error("Could not load learner account data.");
-          setAccountMessage("Não foi possível carregar seu progresso. Atualize a página ou tente novamente.");
+          setAccountMessage("accountProgressFailed");
         });
       }, 0);
     });
 
     getSession().catch(error => {
       console.error("Could not initialize learner account.");
-      setAccountMessage("Não foi possível carregar sua conta. Atualize a página ou tente novamente.");
+      setAccountMessage("accountInitializeFailed");
     });
   }
 })();

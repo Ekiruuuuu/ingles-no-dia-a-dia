@@ -7,6 +7,8 @@ The app is a static GitHub Pages site with two Vercel API functions:
 
 The app offers original, untimed 10-question tests for A1, A2, B1, B2, and C1-inspired learning milestones. The pass mark is 80% (8/10); learners may retake tests. Certificates are app-issued and non-accredited. These short vocabulary, grammar, and reading tests do not establish full language proficiency or equal an official CEFR exam.
 
+The interface defaults to Brazilian Portuguese and can be switched to English. The selected language is remembered in that browser; new visitors start in Portuguese.
+
 ## GitHub Pages + Vercel + Supabase setup
 
 1. Push the project to a GitHub repository. `index.html` is the Pages entry point. The `api` directory contains Vercel Functions.
@@ -24,7 +26,7 @@ The app offers original, untimed 10-question tests for A1, A2, B1, B2, and C1-in
    - `SUPABASE_SECRET_KEY`: Supabase secret API key for server-side requests; keep it only in Vercel. The app sends this key in the `apikey` header, not as a bearer token.
    - `ASSESSMENT_TOKEN_SECRET`: a private random secret of at least 32 characters. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 8. In `index.html`, replace the `supabase-url` and `supabase-anon-key` meta-tag placeholders with the project URL and publishable/anon key. Replace `translation-api-url` with `https://your-vercel-project.vercel.app/api/translate`.
-9. Before publishing, complete the owner and privacy-contact placeholders in `privacy.html`, confirm its descriptions match your provider settings, and obtain any legal review you need. Account signup requires the user to check the privacy-notice consent box; the accepted notice version and timestamp are saved in Supabase Auth user metadata.
+9. Before publishing, review the owner and privacy-contact details in `privacy.html`, confirm its descriptions match your provider settings, and obtain any legal review you need. Account signup requires the user to check the privacy-notice consent box; the accepted notice version and timestamp are saved in Supabase Auth user metadata.
 10. Commit and push `index.html` and `privacy.html`; let GitHub Pages and Vercel redeploy. Confirm the Vercel environment variables are set before trying account, test, or translation features.
 
 The question bank is read only by Vercel using the service-role key. Row-level security prevents browser clients from reading answer keys or inserting scores/certificates. The signed, expiring test token binds a test to its signed-in user.
