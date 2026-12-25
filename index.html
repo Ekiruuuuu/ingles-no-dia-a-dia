@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inglês no dia a dia | Tradutor para brasileiros</title>
+<meta name="description" content="Aprenda inglês com traduções entre inglês e português do Brasil, áudio e dicas curtas de estudo.">
+<meta name="claude:search" content="Tradutor de inglês e português do Brasil para brasileiros que estão aprendendo inglês. Traduza nos dois sentidos, ouça a pronúncia e veja dicas de estudo.">
+<meta name="translation-api-url" content="https://YOUR-VERCEL-PROJECT.vercel.app/api/translate">
+<meta name="supabase-url" content="https://YOUR-PROJECT.supabase.co">
+<meta name="supabase-anon-key" content="YOUR-SUPABASE-ANON-KEY">
+<style>
+:root{--bg:#f4f7f5;--surface:#fff;--text:#17231e;--muted:#596760;--accent:#176b4b;--accent-soft:#e7f2eb;--border:#d6e1d9;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141b17;--surface:#1d2721;--text:#edf5ef;--muted:#a9b8ae;--accent:#56bd8b;--accent-soft:#263b30;--border:#34463a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141b17;--surface:#1d2721;--text:#edf5ef;--muted:#a9b8ae;--accent:#56bd8b;--accent-soft:#263b30;--border:#34463a;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+main{max-width:760px;margin:0 auto;padding:32px 20px 48px}
+header{margin-bottom:24px}
+.eyebrow{display:inline-block;margin:0 0 10px;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:.8rem;font-weight:700;letter-spacing:.04em}
+h1{font-size:clamp(1.8rem,5vw,2.4rem);line-height:1.15;letter-spacing:-.03em;margin:0 0 10px}
+.sub{color:var(--muted);margin:0;max-width:58ch}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 6px 24px rgba(22,50,35,.035)}
+.card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.field-label,h2{display:block;font-weight:700;font-size:1.05rem;margin:0}
+.step{color:var(--muted);font-size:.8rem;font-weight:700}
+textarea{display:block;width:100%;min-height:130px;resize:vertical;font:inherit;line-height:1.55;padding:14px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+textarea::placeholder{color:var(--muted);opacity:.8}
+textarea:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
+.row{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center}
+button{font:inherit;font-weight:600;min-height:42px;padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .15s ease}
+button:hover:not(:disabled){border-color:var(--accent);transform:translateY(-1px)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover:not(:disabled){filter:brightness(1.08)}
+button:disabled{opacity:.48;cursor:not-allowed}
+.example{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-size:.9rem}
+.hint,.small{color:var(--muted);font-size:.88rem}
+.hint{margin:9px 0 0}
+.card-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#status{min-height:1.4em}
+#studyCard{border-left:4px solid var(--accent)}
+#studyNote{margin:12px 0 0;white-space:pre-wrap}
+#unavailable{margin:14px 0 0;padding:12px 14px;border-radius:10px;background:var(--accent-soft);color:var(--text);font-size:.9rem}
+.privacy{margin:8px 0 18px;font-size:.82rem}
+input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
+.auth-fields{display:grid;gap:12px}
+.auth-fields label{font-size:.92rem}
+.auth-fields input{display:block;margin-top:5px}
+.consent{display:flex;align-items:flex-start;gap:9px}
+.consent input{width:auto;margin:4px 0 0}
+dialog{max-width:min(460px,calc(100% - 28px));width:100%;border:1px solid var(--border);border-radius:16px;padding:22px;background:var(--surface);color:var(--text)}
+dialog::backdrop{background:rgba(12,24,17,.62)}
+.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.dialog-head button{min-width:42px}
+.levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin-top:14px}
+.level-card{padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.level-card h3{margin:0 0 4px;font-size:1.05rem}
+.level-card p{min-height:2.7em;margin:0;color:var(--muted);font-size:.84rem}
+.level-card button{width:100%;margin-top:10px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.stat{flex:1 1 115px;padding:12px;border-radius:10px;background:var(--accent-soft)}
+.stat strong{display:block;font-size:1.3rem}
+.list{display:grid;gap:8px;padding:0;list-style:none}
+.list-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:10px}
+.test-question{width:100%;margin:12px 0;padding:14px;border:1px solid var(--border);border-radius:12px}
+.test-question legend{padding:0 6px;font-weight:700}
+.answer-option{display:flex;align-items:flex-start;gap:10px;margin:9px 0;padding:10px;border-radius:8px;background:var(--bg);cursor:pointer}
+.answer-option input{width:auto;margin:4px 0 0}
+.answer-review{margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:10px}
+.answer-review summary{font-weight:700;cursor:pointer}
+.answer-review-item{padding:10px 0;border-bottom:1px solid var(--border)}
+.answer-review-item:last-child{border-bottom:0}
+.certificate{padding:24px;border:3px double var(--accent);border-radius:14px;text-align:center}
+.certificate h2{margin:12px 0}
+.certificate-name{margin:18px 0;font-size:1.6rem;font-weight:700}
+.certificate-code{font-family:ui-monospace,monospace;font-size:.9rem}
+#certificatePrint{display:none}
+@media print{body *{visibility:hidden!important}#certificatePrint,#certificatePrint *{visibility:visible!important}#certificatePrint{display:block!important;position:absolute;inset:0;padding:24mm;background:#fff;color:#17231e}}
+@media(max-width:520px){main{padding:24px 14px 36px}.card{padding:14px}button{flex:1 1 auto}.card-actions{align-items:stretch}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">INGLÊS PARA BRASILEIROS</p>
+    <h1>Pratique inglês no seu ritmo</h1>
+    <p class="sub">Escreva em inglês ou português, confira a tradução e ouça a pronúncia. Se quiser, peça uma dica para entender melhor a frase.</p>
+    <p class="hint privacy">Para traduzir, o texto é enviado à Anthropic. Evite incluir informações pessoais.</p>
+  </header>
+
+  <section class="card" aria-labelledby="accountHeading">
+    <div class="card-heading">
+      <h2 id="accountHeading">Sua conta e seu progresso</h2>
+      <span class="step">ÁREA DO ALUNO</span>
+    </div>
+    <p id="accountStatus" class="hint" role="status" aria-live="polite">Carregando configuração da conta…</p>
+    <div id="signedOut">
+      <p class="hint">Crie uma conta para salvar seus resultados e certificados em qualquer dispositivo.</p>
+      <div class="row">
+        <button id="openSignup" class="primary" type="button" disabled>Criar conta grátis</button>
+        <button id="openSignin" type="button" disabled>Entrar</button>
+      </div>
+    </div>
+    <div id="signedIn" hidden>
+      <p>Olá, <strong id="accountName"></strong>!</p>
+      <p id="accountEmail" class="hint"></p>
+      <div class="row">
+        <button id="exportData" type="button">Baixar meus dados</button>
+        <button id="signOut" type="button">Sair da conta</button>
+        <button id="deleteAccount" type="button">Excluir minha conta</button>
+      </div>
+    </div>
+    <p class="hint">Seus dados de conta, progresso e certificados ficam no Supabase. Traduções não são salvas no histórico. Você pode baixar ou excluir seus dados. <a href="privacy.html">Leia o aviso de privacidade.</a></p>
+  </section>
+
+  <section class="card" id="learningHub" aria-labelledby="learningHeading" hidden>
+    <div class="card-heading">
+      <h2 id="learningHeading">Minha trilha de inglês</h2>
+      <span class="step">A1–C1</span>
+    </div>
+    <p class="hint">Faça um teste curto, sem cronômetro. Responda 10 questões de vocabulário, gramática e leitura; acerte pelo menos 8 para ganhar um certificado de aprendizagem.</p>
+    <p id="learningStatus" class="hint" role="status" aria-live="polite"></p>
+    <div class="stats" aria-live="polite">
+      <div class="stat"><strong id="attemptCount">0</strong><span>testes feitos</span></div>
+      <div class="stat"><strong id="certificateCount">0</strong><span>certificados</span></div>
+    </div>
+    <div class="levels">
+      <article class="level-card"><h3>A1</h3><p>Iniciante</p><button class="startTest" data-level="A1" type="button">Fazer teste</button></article>
+      <article class="level-card"><h3>A2</h3><p>Básico</p><button class="startTest" data-level="A2" type="button">Fazer teste</button></article>
+      <article class="level-card"><h3>B1</h3><p>Intermediário</p><button class="startTest" data-level="B1" type="button">Fazer teste</button></article>
+      <article class="level-card"><h3>B2</h3><p>Intermediário avançado</p><button class="startTest" data-level="B2" type="button">Fazer teste</button></article>
+      <article class="level-card"><h3>C1</h3><p>Avançado</p><button class="startTest" data-level="C1" type="button">Fazer teste</button></article>
+    </div>
+    <h3>Meus certificados</h3>
+    <ul id="certificateList" class="list"><li class="hint">Seus certificados aprovados aparecerão aqui.</li></ul>
+    <h3>Testes recentes</h3>
+    <ul id="attemptList" class="list"><li class="hint">Seus resultados aparecerão aqui.</li></ul>
+  </section>
+
+  <section class="card" id="assessmentPanel" aria-labelledby="assessmentHeading" hidden>
+    <div class="card-heading">
+      <h2 id="assessmentHeading">Teste de inglês</h2>
+      <span id="assessmentProgress" class="step"></span>
+    </div>
+    <p id="assessmentStatus" class="hint" role="status" aria-live="polite"></p>
+    <div id="assessmentQuestions"></div>
+    <div id="assessmentResult" hidden></div>
+    <div class="row">
+      <button id="submitAssessment" class="primary" type="button" disabled>Enviar respostas</button>
+      <button id="backToLevels" type="button">Voltar aos níveis</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="englishLabel">
+    <div class="card-heading">
+      <label class="field-label" id="englishLabel" for="english">Inglês</label>
+      <span class="step">01 · INGLÊS</span>
+    </div>
+    <textarea id="english" placeholder="Ex.: How was your weekend?" spellcheck="true" lang="en"></textarea>
+    <p class="hint">Escreva aqui para traduzir para português.</p>
+    <div class="row">
+      <button id="exampleEnglish" class="example" type="button">Carregar exemplo: “How was your weekend?”</button>
+    </div>
+    <div class="row">
+      <button id="translateToPortuguese" class="primary" disabled>Traduzir para português</button>
+      <button id="copyEnglish" type="button" disabled>Copiar inglês</button>
+      <button id="speakEnglish" type="button" disabled>🔊 Ouvir inglês</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="portugueseLabel">
+    <div class="card-heading">
+      <label class="field-label" id="portugueseLabel" for="portuguese">Português (Brasil)</label>
+      <span class="step">02 · PORTUGUÊS</span>
+    </div>
+    <textarea id="portuguese" placeholder="Ex.: Como foi o seu fim de semana?" spellcheck="true" lang="pt-BR"></textarea>
+    <p class="hint">Escreva aqui para traduzir para inglês.</p>
+    <div class="row">
+      <button id="examplePortuguese" class="example" type="button">Carregar exemplo: “Como foi o seu fim de semana?”</button>
+    </div>
+    <div class="row">
+      <button id="translateToEnglish" class="primary" disabled>Traduzir para inglês</button>
+      <button id="copyPortuguese" type="button" disabled>Copiar português</button>
+      <button id="speakPortuguese" type="button" disabled>🔊 Ouvir português</button>
+    </div>
+  </section>
+
+  <section class="card" id="studyCard" aria-labelledby="studyHeading" hidden>
+    <div class="card-heading">
+      <h2 id="studyHeading">Aprenda com a tradução</h2>
+      <span class="step">DICA DE ESTUDO</span>
+    </div>
+    <p class="hint">Veja uma explicação curta em português sobre uma expressão ou estrutura útil em inglês.</p>
+    <div class="row">
+      <button id="explain" type="button" disabled>Entender a frase</button>
+    </div>
+    <p id="studyNote" hidden></p>
+  </section>
+
+  <div class="card-actions">
+    <button id="clear" type="button">Limpar os dois campos</button>
+    <span id="status" class="small" role="status" aria-live="polite"></span>
+  </div>
+  <p id="unavailable" hidden>O serviço de tradução ainda não está configurado. Depois de publicar a API no Vercel, atualize a URL da API nesta página.</p>
+</main>
+
+<dialog id="authDialog" aria-labelledby="authTitle">
+  <div class="dialog-head">
+    <h2 id="authTitle">Entrar</h2>
+    <button id="closeAuth" type="button" aria-label="Fechar">×</button>
+  </div>
+  <form id="authForm" class="auth-fields">
+    <label id="displayNameField" hidden for="displayName">Nome para o certificado
+      <input id="displayName" name="displayName" type="text" autocomplete="name" maxlength="80">
+    </label>
+    <label id="authEmailField" for="authEmail">Email
+      <input id="authEmail" name="email" type="email" autocomplete="email" required maxlength="254">
+    </label>
+    <label for="authPassword">Senha (mínimo 8 caracteres)
+      <input id="authPassword" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
+    </label>
+    <label id="confirmPasswordField" hidden for="authPasswordConfirm">Confirmar nova senha
+      <input id="authPasswordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="128">
+    </label>
+    <label id="privacyConsentField" class="consent" hidden for="privacyConsent">
+      <input id="privacyConsent" name="privacyConsent" type="checkbox">
+      <span>Li o <a href="privacy.html" target="_blank" rel="noopener">aviso de privacidade</a> e entendo quais dados são usados.</span>
+    </label>
+    <p id="authMessage" class="hint" role="status" aria-live="polite"></p>
+    <button id="authSubmit" class="primary" type="submit">Entrar</button>
+  </form>
+  <div class="row">
+    <button id="toggleAuthMode" type="button">Criar uma conta</button>
+    <button id="resetPassword" type="button">Esqueci a senha</button>
+  </div>
+</dialog>
+
+<dialog id="certificateDialog" aria-labelledby="certificateTitle">
+  <div class="dialog-head">
+    <h2 id="certificateTitle">Meu certificado</h2>
+    <button id="closeCertificate" type="button" aria-label="Fechar">×</button>
+  </div>
+  <div id="certificatePreview" class="certificate"></div>
+  <div class="row">
+    <button id="printCertificate" class="primary" type="button">Imprimir / salvar em PDF</button>
+  </div>
+</dialog>
+<section id="certificatePrint" aria-hidden="true"></section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  const english = $("english");
+  const portuguese = $("portuguese");
+  const englishTranslateBtn = $("translateToPortuguese");
+  const portugueseTranslateBtn = $("translateToEnglish");
+  const explainBtn = $("explain");
+  const studyCard = $("studyCard");
+  const studyNote = $("studyNote");
+  const copyEnglishBtn = $("copyEnglish");
+  const copyPortugueseBtn = $("copyPortuguese");
+  const speakEnglishBtn = $("speakEnglish");
+  const speakPortugueseBtn = $("speakPortuguese");
+  const status = $("status");
+  const unavailable = $("unavailable");
+  const clearBtn = $("clear");
+  const exampleEnglishBtn = $("exampleEnglish");
+  const examplePortugueseBtn = $("examplePortuguese");
+  const canSpeak = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+  const apiUrl = document.querySelector('meta[name="translation-api-url"]').content.trim();
+  const apiReady = (() => {
+    try {
+      const url = new URL(apiUrl);
+      return url.pathname === "/api/translate" &&
+        (url.protocol === "https:" || url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
+        !apiUrl.includes("YOUR-VERCEL-PROJECT");
+    } catch (e) {
+      return false;
+    }
+  })();
+  let busy = false;
+  let lastTranslation = null;
+
+  const updateControls = () => {
+    english.readOnly = busy;
+    portuguese.readOnly = busy;
+    clearBtn.disabled = busy;
+    exampleEnglishBtn.disabled = busy;
+    examplePortugueseBtn.disabled = busy;
+    englishTranslateBtn.disabled = !apiReady || busy || !english.value.trim();
+    portugueseTranslateBtn.disabled = !apiReady || busy || !portuguese.value.trim();
+    explainBtn.disabled = !apiReady || busy || !lastTranslation;
+    copyEnglishBtn.disabled = busy || !english.value.trim();
+    copyPortugueseBtn.disabled = busy || !portuguese.value.trim();
+    speakEnglishBtn.disabled = busy || !canSpeak || !english.value.trim();
+    speakPortugueseBtn.disabled = busy || !canSpeak || !portuguese.value.trim();
+  };
+
+  const resetStudy = () => {
+    lastTranslation = null;
+    studyCard.hidden = true;
+    studyNote.hidden = true;
+    studyNote.textContent = "";
+  };
+
+  if (!apiReady) unavailable.hidden = false;
+  updateControls();
+
+  const requestApi = async payload => {
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    let result;
+    try {
+      result = await response.json();
+    } catch (e) {
+      throw new Error("A API retornou uma resposta inválida.");
+    }
+
+    if (!response.ok) {
+      const error = new Error(result.error || "A solicitação falhou.");
+      error.code = result.code;
+      throw error;
+    }
+    if (typeof result.text !== "string") {
+      throw new Error("A API retornou uma resposta inválida.");
+    }
+    return result.text;
+  };
+
+  const apiErrorMessage = error => {
+    if (error instanceof TypeError) {
+      return "Não foi possível conectar à API. Verifique a URL, a conexão e a configuração de CORS.";
+    }
+    if (error && error.code === "rate_limited") {
+      return "Muitas solicitações. Aguarde um pouco e tente novamente.";
+    }
+    if (error && error.code === "timeout") {
+      return "A tradução demorou demais. Tente novamente.";
+    }
+    if (error && error.code === "service_unavailable") {
+      unavailable.hidden = false;
+      return "O serviço ainda não está configurado no Vercel.";
+    }
+    if (error && error.code === "invalid_request") {
+      return "Confira o texto e tente novamente. O limite é de 3.000 caracteres por campo.";
+    }
+    return "Não foi possível concluir a solicitação. Tente novamente.";
+  };
+
+  const translate = async (source, target, fromLanguage, toLanguage, direction) => {
+    if (busy || !apiReady) return;
+    const text = source.value.trim();
+    if (!text) {
+      status.textContent = `Digite algum texto em ${fromLanguage} antes de traduzir.`;
+      source.focus();
+      return;
+    }
+
+    busy = true;
+    if (canSpeak) speechSynthesis.cancel();
+    resetStudy();
+    status.textContent = "Traduzindo…";
+    target.value = "";
+    updateControls();
+
+    try {
+      target.value = (await requestApi({ action: "translate", direction, text })).trim();
+      if (target.value) {
+        lastTranslation = {
+          sourceText: text,
+          translatedText: target.value,
+          direction,
+          fromLanguage,
+          toLanguage
+        };
+        studyCard.hidden = false;
+        status.textContent = "Tradução pronta. Quer entender uma expressão?";
+      } else {
+        status.textContent = "Não foi possível gerar uma tradução. Tente novamente.";
+      }
+    } catch (err) {
+      target.value = "";
+      status.textContent = apiErrorMessage(err);
+    } finally {
+      busy = false;
+      updateControls();
+    }
+  };
+
+  englishTranslateBtn.addEventListener("click", () => {
+    translate(english, portuguese, "inglês", "português do Brasil", "en-pt");
+  });
+  portugueseTranslateBtn.addEventListener("click", () => {
+    translate(portuguese, english, "português", "inglês", "pt-en");
+  });
+
+  const bindCopy = (button, field, language) => {
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(field.value);
+        status.textContent = `Texto em ${language} copiado.`;
+      } catch (e) {
+        status.textContent = "Não foi possível copiar. Selecione o texto e copie manualmente.";
+      }
+    });
+  };
+  bindCopy(copyEnglishBtn, english, "inglês");
+  bindCopy(copyPortugueseBtn, portuguese, "português");
+
+  const speak = (field, language) => {
+    if (!field.value.trim()) return;
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(field.value.trim());
+    utterance.lang = language;
+    utterance.rate = 0.85;
+    utterance.onstart = () => { status.textContent = "Reproduzindo áudio…"; };
+    utterance.onend = () => { status.textContent = ""; };
+    utterance.onerror = () => { status.textContent = "Não foi possível reproduzir o áudio."; };
+    speechSynthesis.speak(utterance);
+  };
+  speakEnglishBtn.addEventListener("click", () => speak(english, "en-US"));
+  speakPortugueseBtn.addEventListener("click", () => speak(portuguese, "pt-BR"));
+
+  explainBtn.addEventListener("click", async () => {
+    if (busy || !apiReady || !lastTranslation) return;
+    busy = true;
+    if (canSpeak) speechSynthesis.cancel();
+    studyNote.hidden = true;
+    status.textContent = "Preparando uma dica de estudo…";
+    updateControls();
+
+    try {
+      const note = (await requestApi({
+        action: "explain",
+        direction: lastTranslation.direction,
+        sourceText: lastTranslation.sourceText,
+        translatedText: lastTranslation.translatedText
+      })).trim();
+      if (!note) throw new Error("Empty study explanation");
+      studyNote.textContent = note;
+      studyNote.hidden = false;
+      status.textContent = "";
+    } catch (err) {
+      status.textContent = apiErrorMessage(err);
+    } finally {
+      busy = false;
+      updateControls();
+    }
+  });
+
+  exampleEnglishBtn.addEventListener("click", () => {
+    english.value = "How was your weekend?";
+    portuguese.value = "";
+    resetStudy();
+    status.textContent = "";
+    updateControls();
+    english.focus();
+  });
+  examplePortugueseBtn.addEventListener("click", () => {
+    portuguese.value = "Como foi o seu fim de semana?";
+    english.value = "";
+    resetStudy();
+    status.textContent = "";
+    updateControls();
+    portuguese.focus();
+  });
+
+  [english, portuguese].forEach(field => {
+    field.addEventListener("input", () => {
+      resetStudy();
+      status.textContent = "";
+      updateControls();
+    });
+    field.addEventListener("keydown", event => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        event.preventDefault();
+        if (field === english) englishTranslateBtn.click();
+        else portugueseTranslateBtn.click();
+      }
+    });
+  });
+
+  clearBtn.addEventListener("click", () => {
+    if (canSpeak) speechSynthesis.cancel();
+    english.value = "";
+    portuguese.value = "";
+    resetStudy();
+    status.textContent = "";
+    updateControls();
+    english.focus();
+  });
+})();
+</script>
+<script src="account.js"></script>
+</body>
+</html>
