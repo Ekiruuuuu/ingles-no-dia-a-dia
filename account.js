@@ -109,6 +109,7 @@
       assessmentPanel.hidden = true;
       activeTest = null;
       currentDisplayName = "";
+      setAccountMessage("Crie uma conta ou entre para salvar seu progresso.");
       return;
     }
 
