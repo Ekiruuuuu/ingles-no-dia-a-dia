@@ -98,21 +98,32 @@
     authMode = mode;
     const isSignup = mode === "signup";
     const isPasswordUpdate = mode === "update_password";
-    $("authTitle").textContent = isPasswordUpdate ? t("authNewPasswordTitle") : isSignup ? t("authCreateTitle") : t("signIn");
+    const isConfirmationResend = mode === "resend_confirmation";
+    $("authTitle").textContent = isPasswordUpdate
+      ? t("authNewPasswordTitle")
+      : isSignup
+        ? t("authCreateTitle")
+        : isConfirmationResend
+          ? t("authConfirmTitle")
+          : t("signIn");
     $("authSubmit").textContent = isPasswordUpdate ? t("authSavePassword") : isSignup ? t("createAccount") : t("signIn");
+    $("authSubmit").hidden = isConfirmationResend;
     $("toggleAuthMode").textContent = isSignup ? t("authToggleExisting") : t("authToggleCreate");
-    $("toggleAuthMode").hidden = isPasswordUpdate;
+    $("toggleAuthMode").hidden = isPasswordUpdate || isConfirmationResend;
     displayNameField.hidden = !isSignup;
     displayName.required = isSignup;
     privacyConsentField.hidden = !isSignup;
     privacyConsent.required = isSignup;
     $("authEmailField").hidden = isPasswordUpdate;
     authEmail.required = !isPasswordUpdate;
+    $("authPasswordField").hidden = isConfirmationResend;
+    authPassword.required = !isConfirmationResend;
     confirmPasswordField.hidden = !isPasswordUpdate;
     authPasswordConfirm.required = isPasswordUpdate;
     authPassword.autocomplete = isSignup || isPasswordUpdate ? "new-password" : "current-password";
-    $("resetPassword").hidden = isSignup || isPasswordUpdate;
-    $("resendConfirmation").hidden = isSignup || isPasswordUpdate || !canResendConfirmation;
+    $("resetPassword").hidden = isSignup || isPasswordUpdate || isConfirmationResend;
+    $("resendConfirmation").hidden = isSignup || isPasswordUpdate || (!canResendConfirmation && !isConfirmationResend);
+    $("resendConfirmation").classList.toggle("primary", isConfirmationResend);
     if (clearMessage) setAuthMessage("");
   };
 
@@ -458,9 +469,9 @@
   const openAuth = mode => {
     setAuthMode(mode);
     authDialog.showModal();
-    if (mode === "signin") authEmail.focus();
-    else if (mode === "signup") displayName.focus();
-    else authPassword.focus();
+    if (mode === "signup") displayName.focus();
+    else if (mode === "update_password") authPassword.focus();
+    else authEmail.focus();
   };
   const authRedirectUrl = () => `${window.location.origin}${window.location.pathname}`;
 
@@ -528,6 +539,10 @@
 
     authForm.addEventListener("submit", async event => {
       event.preventDefault();
+      if (authMode === "resend_confirmation") {
+        $("resendConfirmation").click();
+        return;
+      }
       $("authSubmit").disabled = true;
       setAuthMessage(authMode === "signup" ? "authCreateLoading" : "authSignInLoading");
       try {
@@ -550,7 +565,7 @@
             setAuthMessage("");
           } else {
             canResendConfirmation = true;
-            setAuthMode("signin", false);
+            setAuthMode("resend_confirmation", false);
             setAuthMessage("authCreatedConfirm");
           }
         } else {
@@ -576,7 +591,7 @@
       } catch (error) {
         if (error && (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message || ""))) {
           canResendConfirmation = true;
-          setAuthMode("signin", false);
+          setAuthMode("resend_confirmation", false);
           setAuthMessage("authEmailNotConfirmed");
         } else {
           setAuthMessage("authSubmitFailed");
@@ -692,7 +707,7 @@
 
     if (expiredConfirmationLink) {
       canResendConfirmation = true;
-      openAuth("signin");
+      openAuth("resend_confirmation");
       setAuthMessage("authConfirmationExpired");
     }
   }
