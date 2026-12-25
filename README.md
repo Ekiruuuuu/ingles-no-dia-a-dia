@@ -21,7 +21,7 @@ The app offers original, untimed 10-question tests for A1, A2, B1, B2, and C1-in
    - `ALLOWED_ORIGINS`: exact browser origins, comma-separated. Example: `https://your-user.github.io`. Do not include paths. For local preview, you can also add `http://127.0.0.1:4173`.
    - `SUPABASE_URL`: project URL, such as `https://your-project.supabase.co`.
    - `SUPABASE_ANON_KEY`: Supabase publishable/anon key. This is also used in the page configuration and is not a service-role secret.
-   - `SUPABASE_SERVICE_ROLE_KEY`: service-role secret; keep it only in Vercel.
+   - `SUPABASE_SECRET_KEY`: Supabase secret API key for server-side requests; keep it only in Vercel. The app sends this key in the `apikey` header, not as a bearer token.
    - `ASSESSMENT_TOKEN_SECRET`: a private random secret of at least 32 characters. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 8. In `index.html`, replace the `supabase-url` and `supabase-anon-key` meta-tag placeholders with the project URL and publishable/anon key. Replace `translation-api-url` with `https://your-vercel-project.vercel.app/api/translate`.
 9. Before publishing, complete the owner and privacy-contact placeholders in `privacy.html`, confirm its descriptions match your provider settings, and obtain any legal review you need. Account signup requires the user to check the privacy-notice consent box; the accepted notice version and timestamp are saved in Supabase Auth user metadata.
@@ -44,4 +44,4 @@ node --test tests/*.test.mjs
 - Account email, display name, test attempts, and issued certificates are stored in Supabase. Users can download their progress or request account deletion in the app.
 - `privacy.html` is a project template, not legal advice. Fill in the app owner's real contact information and verify the data-processing descriptions before launch.
 - Configure Vercel Firewall rate limiting for `/api/translate` and `/api/assessment`. CORS origin checks and input limits are not abuse prevention; non-browser clients can call public endpoints directly.
-- Never put `ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, or `ASSESSMENT_TOKEN_SECRET` in HTML, GitHub, or committed files. If a secret is exposed, revoke and replace it.
+- Never put `ANTHROPIC_API_KEY`, `SUPABASE_SECRET_KEY`, or `ASSESSMENT_TOKEN_SECRET` in HTML, GitHub, or committed files. If a secret is exposed, revoke and replace it.

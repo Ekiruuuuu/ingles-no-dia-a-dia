@@ -7,7 +7,7 @@ const envNames = [
   "ALLOWED_ORIGINS",
   "SUPABASE_URL",
   "SUPABASE_ANON_KEY",
-  "SUPABASE_SERVICE_ROLE_KEY",
+  "SUPABASE_SECRET_KEY",
   "ASSESSMENT_TOKEN_SECRET"
 ];
 const originalEnv = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
@@ -31,7 +31,7 @@ beforeEach(() => {
   process.env.ALLOWED_ORIGINS = "https://learner.github.io";
   process.env.SUPABASE_URL = "https://project.supabase.co";
   process.env.SUPABASE_ANON_KEY = "test-anon-key";
-  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role";
+  process.env.SUPABASE_SECRET_KEY = "test-secret-key";
   process.env.ASSESSMENT_TOKEN_SECRET = "test-assessment-secret-with-at-least-32-characters";
   attempts = [];
   certificates = [];
@@ -39,11 +39,15 @@ beforeEach(() => {
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") {
+      assert.equal(options.headers.apikey, "test-anon-key");
       const token = options.headers.Authorization;
       if (token === "Bearer test-token") return providerResponse({ id: userId, email: "student@example.com" });
       if (token === "Bearer other-token") return providerResponse({ id: otherUserId, email: "other@example.com" });
       return providerResponse({ message: "Unauthorized" }, 401);
     }
+
+    assert.equal(options.headers.apikey, "test-secret-key");
+    assert.equal(options.headers.Authorization, undefined);
 
     if (url.pathname.endsWith("/assessment_questions")) {
       if (url.searchParams.get("select").includes("correct_option")) {
@@ -90,7 +94,6 @@ beforeEach(() => {
         (!owner || certificate.user_id === owner)));
     }
     if (url.pathname === `/auth/v1/admin/users/${userId}` && options.method === "DELETE") {
-      assert.equal(options.headers.Authorization, "Bearer test-service-role");
       return new Response(null, { status: 204 });
     }
     throw new Error(`Unexpected mocked request: ${options.method || "GET"} ${url.pathname}`);

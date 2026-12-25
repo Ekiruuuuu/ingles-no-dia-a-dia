@@ -35,10 +35,10 @@ function getCorsHeaders(origin) {
 function getSupabaseConfig() {
   const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
   const anonKey = process.env.SUPABASE_ANON_KEY || "";
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  const secretKey = process.env.SUPABASE_SECRET_KEY || "";
   const tokenSecret = process.env.ASSESSMENT_TOKEN_SECRET || "";
-  if (!url || !anonKey || !serviceKey || tokenSecret.length < 32) return null;
-  return { url, anonKey, serviceKey, tokenSecret };
+  if (!url || !anonKey || !secretKey || tokenSecret.length < 32) return null;
+  return { url, anonKey, secretKey, tokenSecret };
 }
 
 async function authenticate(request, config) {
@@ -60,8 +60,7 @@ async function authenticate(request, config) {
 
 async function supabaseRequest(config, path, options = {}) {
   const headers = {
-    apikey: config.serviceKey,
-    Authorization: `Bearer ${config.serviceKey}`,
+    apikey: config.secretKey,
     "Content-Type": "application/json"
   };
   if (options.prefer) headers.Prefer = options.prefer;
@@ -364,8 +363,7 @@ export default {
         const response = await fetch(`${config.url}/auth/v1/admin/users/${user.id}`, {
           method: "DELETE",
           headers: {
-            apikey: config.serviceKey,
-            Authorization: `Bearer ${config.serviceKey}`
+            apikey: config.secretKey
           }
         });
         if (!response.ok) {
