@@ -87,6 +87,30 @@
   const setAssessmentMessage = (key, values) => setTranslatedMessage(assessmentStatus, assessmentMessageState, key, values);
   const getLevelName = level => t(levelNameKeys[level] || "levelBeginner");
 
+  const authEmailErrorKey = (error, fallbackKey) => {
+    if (!error) return fallbackKey;
+    const status = error.status;
+    const code = String(error.code || "").toLowerCase();
+    const message = String(error.message || "").toLowerCase();
+    console.warn("Supabase auth email error:", { status, code });
+    if (status === 429 || code.includes("rate_limit") || /rate limit|too many requests|for security purposes/i.test(message)) {
+      return "emailRateLimited";
+    }
+    if (code === "email_address_invalid" || /invalid email|unable to validate email/i.test(message)) {
+      return "emailInvalid";
+    }
+    if (code === "email_provider_disabled" || /email.*disabled|signups not allowed/i.test(message)) {
+      return "emailServiceDisabled";
+    }
+    if (code === "user_already_exists" || /already registered|already exists/i.test(message)) {
+      return "authUserExists";
+    }
+    if (code === "weak_password" || /password should be/i.test(message)) {
+      return "authWeakPassword";
+    }
+    return fallbackKey;
+  };
+
   const makeElement = (tag, text, className) => {
     const element = document.createElement(tag);
     if (text) element.textContent = text;
@@ -544,7 +568,13 @@
         return;
       }
       $("authSubmit").disabled = true;
-      setAuthMessage(authMode === "signup" ? "authCreateLoading" : "authSignInLoading");
+      setAuthMessage(
+        authMode === "signup"
+          ? "authCreateLoading"
+          : authMode === "update_password"
+            ? "authUpdatePasswordLoading"
+            : "authSignInLoading"
+      );
       try {
         if (authMode === "signup") {
           const response = await supabaseClient.auth.signUp({
@@ -594,7 +624,7 @@
           setAuthMode("resend_confirmation", false);
           setAuthMessage("authEmailNotConfirmed");
         } else {
-          setAuthMessage("authSubmitFailed");
+          setAuthMessage(authEmailErrorKey(error, "authSubmitFailed"));
         }
       } finally {
         $("authSubmit").disabled = false;
@@ -622,7 +652,7 @@
         canResendConfirmation = true;
         setAuthMessage("authResent");
       } catch (error) {
-        setAuthMessage("authResendFailed");
+        setAuthMessage(authEmailErrorKey(error, "authResendFailed"));
       } finally {
         resendButton.disabled = false;
       }
@@ -635,13 +665,14 @@
         return;
       }
       $("resetPassword").disabled = true;
+      setAuthMessage("resetLoading");
       try {
         const response = await supabaseClient.auth.resetPasswordForEmail(authEmail.value.trim(), {
           redirectTo: authRedirectUrl()
         });
-        setAuthMessage(response.error ? "resetFailed" : "resetSent");
+        setAuthMessage(response.error ? authEmailErrorKey(response.error, "resetFailed") : "resetSent");
       } catch (error) {
-        setAuthMessage("resetFailed");
+        setAuthMessage(authEmailErrorKey(error, "resetFailed"));
       } finally {
         $("resetPassword").disabled = false;
       }
