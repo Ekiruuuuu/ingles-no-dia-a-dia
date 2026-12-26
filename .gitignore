@@ -2,5 +2,6 @@
 .env.*
 !.env.example
 .vercel
+.vscode/
 node_modules
 supabase/seed.sql
