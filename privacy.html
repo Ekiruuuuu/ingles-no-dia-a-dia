@@ -36,10 +36,10 @@ a{color:var(--accent)}
   </ul>
 
   <h2>Como os dados são usados</h2>
-  <p>Os dados da conta permitem entrar no app e salvar seu progresso. As respostas são corrigidas pelo serviço do app para registrar resultados e emitir certificados internos. O texto de tradução é enviado à Anthropic para gerar traduções e dicas de estudo. O app não salva esse texto em um histórico próprio.</p>
+  <p>Os dados da conta permitem entrar no app e salvar seu progresso. As respostas são corrigidas pelo serviço do app para registrar resultados e emitir certificados internos. O texto de tradução é enviado ao provedor de tradução configurado (MyMemory/Translated, Google Gemini ou Anthropic) para gerar traduções e, quando um provedor de IA está ativo, dicas de estudo. O app não salva esse texto em um histórico próprio.</p>
 
   <h2>Serviços envolvidos</h2>
-  <p>O app usa Supabase para autenticação e armazenamento do perfil e progresso, Vercel para hospedar funções do app e Anthropic para processar pedidos de tradução e explicação. A biblioteca de autenticação do Supabase é carregada pelo jsDelivr. Esses serviços podem processar dados em outros países e seguem seus próprios termos e avisos de privacidade.</p>
+  <p>O app usa Supabase para autenticação e armazenamento do perfil e progresso, Vercel para hospedar funções do app e MyMemory (Translated), Google Gemini ou Anthropic para processar pedidos de tradução e explicação. A biblioteca de autenticação do Supabase é carregada pelo jsDelivr. Esses serviços podem processar dados em outros países e seguem seus próprios termos e avisos de privacidade.</p>
 
   <h2>Armazenamento e exclusão</h2>
   <p>Os dados da conta e do progresso permanecem enquanto sua conta existir. Você pode baixar seu progresso ou excluir sua conta no app. A exclusão remove o perfil, resultados e certificados associados; cópias de segurança dos provedores podem seguir os prazos e políticas desses serviços.</p>

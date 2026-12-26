@@ -98,7 +98,7 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
     <p class="eyebrow" data-i18n="appEyebrow">INGLÊS PARA BRASILEIROS</p>
     <h1 data-i18n="appTitle">Pratique inglês no seu ritmo</h1>
     <p class="sub" data-i18n="appSubtitle">Escreva em inglês ou português, confira a tradução e ouça a pronúncia. Se quiser, peça uma dica para entender melhor a frase.</p>
-    <p class="hint privacy" data-i18n="translationPrivacyNote">Para traduzir, o texto é enviado à Anthropic. Evite incluir informações pessoais.</p>
+    <p class="hint privacy" data-i18n="translationPrivacyNote">Para traduzir, o texto é enviado a um serviço externo de tradução (MyMemory, Google Gemini ou Anthropic). Evite incluir informações pessoais.</p>
   </header>
 
   <section class="card" aria-labelledby="accountHeading">
@@ -367,7 +367,10 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
     if (typeof result.text !== "string") {
       throw new Error(t("apiInvalidResponse"));
     }
-    return result.text;
+    return {
+      text: result.text,
+      provider: typeof result.provider === "string" ? result.provider : ""
+    };
   };
 
   const apiErrorMessage = error => {
@@ -395,6 +398,10 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
     }
     if (error && error.code === "provider_overloaded") {
       return "apiOverloaded";
+    }
+    if (error && error.code === "study_tip_unavailable") {
+      studyCard.hidden = true;
+      return "apiStudyTipUnavailable";
     }
     if (error && error.code === "invalid_request") {
       return "apiInvalidRequest";
@@ -425,11 +432,12 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
     updateControls();
 
     try {
-      const translated = (await requestApi(
+      const result = await requestApi(
         { action: "translate", direction, text },
         controller.signal
-      )).trim();
+      );
       if (mySeq !== requestSeq) return;
+      const translated = result.text.trim();
       target.value = translated;
       if (translated) {
         lastTranslation = {
@@ -439,7 +447,7 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
           fromLanguageKey,
           toLanguageKey
         };
-        studyCard.hidden = false;
+        studyCard.hidden = result.provider === "mymemory";
         setStatus("translationReady");
       } else {
         setStatus("translationEmpty");
@@ -520,7 +528,7 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
         direction: lastTranslation.direction,
         sourceText: lastTranslation.sourceText,
         translatedText: lastTranslation.translatedText
-      })).trim();
+      })).text.trim();
       if (!note) throw new Error("Empty study explanation");
       studyNote.textContent = note;
       studyNote.hidden = false;
