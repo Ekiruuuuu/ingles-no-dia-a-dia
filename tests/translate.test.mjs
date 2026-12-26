@@ -138,4 +138,31 @@ test("reports missing credentials and provider rate limits explicitly", async ()
   }));
   assert.equal(rateLimitResponse.status, 429);
   assert.equal((await rateLimitResponse.json()).code, "rate_limited");
+
+  mockProvider({ error: { type: "authentication_error", message: "invalid x-api-key" } }, 401);
+  const authErrorResponse = await translateApi.fetch(request({
+    action: "translate",
+    direction: "en-pt",
+    text: "Hello"
+  }));
+  assert.equal(authErrorResponse.status, 502);
+  assert.equal((await authErrorResponse.json()).code, "provider_auth_error");
+
+  mockProvider({ error: { type: "invalid_request_error", message: "Your credit balance is too low" } }, 400);
+  const billingErrorResponse = await translateApi.fetch(request({
+    action: "translate",
+    direction: "en-pt",
+    text: "Hello"
+  }));
+  assert.equal(billingErrorResponse.status, 502);
+  assert.equal((await billingErrorResponse.json()).code, "provider_billing_error");
+
+  mockProvider({ error: { type: "not_found_error", message: "model not found" } }, 404);
+  const modelErrorResponse = await translateApi.fetch(request({
+    action: "translate",
+    direction: "en-pt",
+    text: "Hello"
+  }));
+  assert.equal(modelErrorResponse.status, 502);
+  assert.equal((await modelErrorResponse.json()).code, "provider_model_not_found");
 });

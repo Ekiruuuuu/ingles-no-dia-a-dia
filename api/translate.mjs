@@ -135,9 +135,35 @@ export default {
       });
 
       if (!response.ok) {
-        console.error("Anthropic API request failed with status", response.status);
+        let errorType = "";
+        let errorMessage = "";
+        try {
+          const errorBody = await response.json();
+          if (errorBody && errorBody.error && typeof errorBody.error === "object") {
+            if (typeof errorBody.error.type === "string") errorType = errorBody.error.type;
+            if (typeof errorBody.error.message === "string") errorMessage = errorBody.error.message;
+          }
+        } catch (error) {
+          // Ignore non-JSON error responses from the provider.
+        }
+        console.error("Anthropic API request failed with status", response.status, errorType);
         if (response.status === 429) {
           return json({ error: "Too many requests. Please try again shortly.", code: "rate_limited" }, 429, corsHeaders);
+        }
+        if (response.status === 401 || response.status === 403 || errorType === "authentication_error" || errorType === "permission_error") {
+          return json({ error: "The translation service could not authenticate with the provider.", code: "provider_auth_error" }, 502, corsHeaders);
+        }
+        if (response.status === 404 || errorType === "not_found_error") {
+          return json({ error: "The configured translation model was not found.", code: "provider_model_not_found" }, 502, corsHeaders);
+        }
+        if (response.status === 529 || errorType === "overloaded_error") {
+          return json({ error: "The translation provider is temporarily overloaded.", code: "provider_overloaded" }, 502, corsHeaders);
+        }
+        if (response.status === 400 && /credit balance|billing|quota|insufficient/i.test(errorMessage)) {
+          return json({ error: "The translation provider rejected the request due to billing or credits.", code: "provider_billing_error" }, 502, corsHeaders);
+        }
+        if (response.status === 400) {
+          return json({ error: "The translation provider rejected the request.", code: "provider_bad_request" }, 502, corsHeaders);
         }
         return json({ error: "The translation service could not complete the request.", code: "provider_error" }, 502, corsHeaders);
       }
