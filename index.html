@@ -170,12 +170,11 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
       <span class="step" data-i18n="englishStep">01 · INGLÊS</span>
     </div>
     <textarea id="english" placeholder="Ex.: How was your weekend?" data-i18n-placeholder="englishPlaceholder" spellcheck="true" lang="en"></textarea>
-    <p class="hint" data-i18n="englishHelp">Escreva aqui para traduzir para português.</p>
+    <p class="hint" data-i18n="englishHelp">Escreva aqui — a tradução aparece automaticamente em português.</p>
     <div class="row">
       <button id="exampleEnglish" class="example" type="button" data-i18n="loadEnglishExample">Carregar exemplo: “How was your weekend?”</button>
     </div>
     <div class="row">
-      <button id="translateToPortuguese" class="primary" disabled data-i18n="translateToPortuguese">Traduzir para português</button>
       <button id="copyEnglish" type="button" disabled data-i18n="copyEnglish">Copiar inglês</button>
       <button id="speakEnglish" type="button" disabled>🔊 <span data-i18n="listenEnglish">Ouvir inglês</span></button>
     </div>
@@ -187,12 +186,11 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
       <span class="step" data-i18n="portugueseStep">02 · PORTUGUÊS</span>
     </div>
     <textarea id="portuguese" placeholder="Ex.: Como foi o seu fim de semana?" data-i18n-placeholder="portuguesePlaceholder" spellcheck="true" lang="pt-BR"></textarea>
-    <p class="hint" data-i18n="portugueseHelp">Escreva aqui para traduzir para inglês.</p>
+    <p class="hint" data-i18n="portugueseHelp">Escreva aqui — a tradução aparece automaticamente em inglês.</p>
     <div class="row">
       <button id="examplePortuguese" class="example" type="button" data-i18n="loadPortugueseExample">Carregar exemplo: “Como foi o seu fim de semana?”</button>
     </div>
     <div class="row">
-      <button id="translateToEnglish" class="primary" disabled data-i18n="translateToEnglish">Traduzir para inglês</button>
       <button id="copyPortuguese" type="button" disabled data-i18n="copyPortuguese">Copiar português</button>
       <button id="speakPortuguese" type="button" disabled>🔊 <span data-i18n="listenPortuguese">Ouvir português</span></button>
     </div>
@@ -269,8 +267,6 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
   const t = (key, values) => window.appI18n.t(key, values);
   const english = $("english");
   const portuguese = $("portuguese");
-  const englishTranslateBtn = $("translateToPortuguese");
-  const portugueseTranslateBtn = $("translateToEnglish");
   const explainBtn = $("explain");
   const studyCard = $("studyCard");
   const studyNote = $("studyNote");
@@ -296,8 +292,24 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
       return false;
     }
   })();
+  const AUTO_TRANSLATE_DELAY = 600;
   let busy = false;
   let lastTranslation = null;
+  let debounceTimer = null;
+  let activeController = null;
+  let requestSeq = 0;
+
+  const cancelPendingTranslation = () => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
+    }
+    requestSeq += 1;
+  };
 
   const setStatus = (key, values = {}) => {
     statusMessage.key = key;
@@ -312,18 +324,14 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
   });
 
   const updateControls = () => {
-    english.readOnly = busy;
-    portuguese.readOnly = busy;
     clearBtn.disabled = busy;
     exampleEnglishBtn.disabled = busy;
     examplePortugueseBtn.disabled = busy;
-    englishTranslateBtn.disabled = !apiReady || busy || !english.value.trim();
-    portugueseTranslateBtn.disabled = !apiReady || busy || !portuguese.value.trim();
     explainBtn.disabled = !apiReady || busy || !lastTranslation;
-    copyEnglishBtn.disabled = busy || !english.value.trim();
-    copyPortugueseBtn.disabled = busy || !portuguese.value.trim();
-    speakEnglishBtn.disabled = busy || !canSpeak || !english.value.trim();
-    speakPortugueseBtn.disabled = busy || !canSpeak || !portuguese.value.trim();
+    copyEnglishBtn.disabled = !english.value.trim();
+    copyPortugueseBtn.disabled = !portuguese.value.trim();
+    speakEnglishBtn.disabled = !canSpeak || !english.value.trim();
+    speakPortugueseBtn.disabled = !canSpeak || !portuguese.value.trim();
   };
 
   const resetStudy = () => {
@@ -336,11 +344,12 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
   if (!apiReady) unavailable.hidden = false;
   updateControls();
 
-  const requestApi = async payload => {
+  const requestApi = async (payload, signal) => {
     const response = await fetch(apiUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal
     });
 
     let result;
@@ -375,6 +384,18 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
       unavailable.hidden = false;
       return "apiServiceUnavailable";
     }
+    if (error && error.code === "provider_billing_error") {
+      return "apiBillingError";
+    }
+    if (error && error.code === "provider_auth_error") {
+      return "apiAuthError";
+    }
+    if (error && error.code === "provider_model_not_found") {
+      return "apiModelNotFound";
+    }
+    if (error && error.code === "provider_overloaded") {
+      return "apiOverloaded";
+    }
     if (error && error.code === "invalid_request") {
       return "apiInvalidRequest";
     }
@@ -382,27 +403,38 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
   };
 
   const translate = async (source, target, fromLanguageKey, toLanguageKey, direction) => {
-    if (busy || !apiReady) return;
+    if (!apiReady) return;
     const text = source.value.trim();
     if (!text) {
-      setStatus("enterText", { languageKey: fromLanguageKey });
-      source.focus();
+      cancelPendingTranslation();
+      target.value = "";
+      resetStudy();
+      setStatus("");
+      updateControls();
       return;
     }
 
-    busy = true;
+    cancelPendingTranslation();
+    const mySeq = requestSeq;
+    const controller = new AbortController();
+    activeController = controller;
+
     if (canSpeak) speechSynthesis.cancel();
     resetStudy();
     setStatus("translating");
-    target.value = "";
     updateControls();
 
     try {
-      target.value = (await requestApi({ action: "translate", direction, text })).trim();
-      if (target.value) {
+      const translated = (await requestApi(
+        { action: "translate", direction, text },
+        controller.signal
+      )).trim();
+      if (mySeq !== requestSeq) return;
+      target.value = translated;
+      if (translated) {
         lastTranslation = {
           sourceText: text,
-          translatedText: target.value,
+          translatedText: translated,
           direction,
           fromLanguageKey,
           toLanguageKey
@@ -413,20 +445,39 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
         setStatus("translationEmpty");
       }
     } catch (err) {
+      if (err && err.name === "AbortError") return;
+      if (mySeq !== requestSeq) return;
       target.value = "";
       setStatus(apiErrorMessage(err));
     } finally {
-      busy = false;
-      updateControls();
+      if (mySeq === requestSeq) {
+        activeController = null;
+        updateControls();
+      }
     }
   };
 
-  englishTranslateBtn.addEventListener("click", () => {
-    translate(english, portuguese, "english", "portuguese", "en-pt");
-  });
-  portugueseTranslateBtn.addEventListener("click", () => {
-    translate(portuguese, english, "portuguese", "english", "pt-en");
-  });
+  const scheduleTranslate = (source, target, fromLanguageKey, toLanguageKey, direction) => {
+    cancelPendingTranslation();
+    resetStudy();
+    const text = source.value.trim();
+    if (!text) {
+      target.value = "";
+      setStatus("");
+      updateControls();
+      return;
+    }
+    if (!apiReady) {
+      updateControls();
+      return;
+    }
+    setStatus("translating");
+    updateControls();
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      translate(source, target, fromLanguageKey, toLanguageKey, direction);
+    }, AUTO_TRANSLATE_DELAY);
+  };
 
   const bindCopy = (button, field, language) => {
     button.addEventListener("click", async () => {
@@ -485,36 +536,33 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
   exampleEnglishBtn.addEventListener("click", () => {
     english.value = "How was your weekend?";
     portuguese.value = "";
-    resetStudy();
-    setStatus("");
-    updateControls();
     english.focus();
+    translate(english, portuguese, "english", "portuguese", "en-pt");
   });
   examplePortugueseBtn.addEventListener("click", () => {
     portuguese.value = "Como foi o seu fim de semana?";
     english.value = "";
-    resetStudy();
-    setStatus("");
-    updateControls();
     portuguese.focus();
+    translate(portuguese, english, "portuguese", "english", "pt-en");
   });
 
-  [english, portuguese].forEach(field => {
+  [
+    { field: english, target: portuguese, from: "english", to: "portuguese", direction: "en-pt" },
+    { field: portuguese, target: english, from: "portuguese", to: "english", direction: "pt-en" }
+  ].forEach(({ field, target, from, to, direction }) => {
     field.addEventListener("input", () => {
-      resetStudy();
-      setStatus("");
-      updateControls();
+      scheduleTranslate(field, target, from, to, direction);
     });
     field.addEventListener("keydown", event => {
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
         event.preventDefault();
-        if (field === english) englishTranslateBtn.click();
-        else portugueseTranslateBtn.click();
+        translate(field, target, from, to, direction);
       }
     });
   });
 
   clearBtn.addEventListener("click", () => {
+    cancelPendingTranslation();
     if (canSpeak) speechSynthesis.cancel();
     english.value = "";
     portuguese.value = "";
