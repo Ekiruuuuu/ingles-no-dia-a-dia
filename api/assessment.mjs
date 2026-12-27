@@ -119,9 +119,132 @@ function verifyPayload(token, secret) {
   return payload;
 }
 
+// ---------- Lessons and level unlocking ----------
+
+// Loads lessons, the learner's completed lessons, and levels they have passed.
+async function loadLessonState(config, user) {
+  const lessonQuery = new URLSearchParams({
+    select: "id,level,position,title_pt,title_en,body_pt,body_en",
+    active: "eq.true",
+    order: "level.asc,position.asc"
+  });
+  const completionQuery = new URLSearchParams({
+    select: "lesson_id",
+    user_id: `eq.${user.id}`
+  });
+  const attemptQuery = new URLSearchParams({
+    select: "level,passed",
+    user_id: `eq.${user.id}`
+  });
+
+  const [lessons, completions, attempts] = await Promise.all([
+    supabaseRequest(config, `lessons?${lessonQuery}`),
+    supabaseRequest(config, `lesson_completions?${completionQuery}`),
+    supabaseRequest(config, `test_attempts?${attemptQuery}`)
+  ]);
+
+  return {
+    lessons: Array.isArray(lessons) ? lessons : [],
+    completed: new Set((Array.isArray(completions) ? completions : []).map(row => row.lesson_id)),
+    passedLevels: new Set((Array.isArray(attempts) ? attempts : [])
+      .filter(row => row.passed === true)
+      .map(row => row.level))
+  };
+}
+
+// A1 is always open. Each later level opens when the level before it is passed.
+// Lessons open in order, and a level's test opens when all its lessons are complete.
+function buildLevelStates(state) {
+  return LEVELS.map((level, index) => {
+    const unlocked = index === 0 || state.passedLevels.has(LEVELS[index - 1]);
+    const levelLessons = state.lessons
+      .filter(lesson => lesson.level === level)
+      .sort((a, b) => a.position - b.position);
+
+    let previousDone = true;
+    const lessons = levelLessons.map(lesson => {
+      const completed = state.completed.has(lesson.id);
+      const item = {
+        id: lesson.id,
+        position: lesson.position,
+        title: { pt: lesson.title_pt, en: lesson.title_en },
+        body: { pt: lesson.body_pt, en: lesson.body_en },
+        completed,
+        locked: !completed && (!unlocked || !previousDone)
+      };
+      previousDone = previousDone && completed;
+      return item;
+    });
+
+    const lessonsCompleted = lessons.filter(lesson => lesson.completed).length;
+    return {
+      level,
+      unlocked,
+      passed: state.passedLevels.has(level),
+      lessonsTotal: lessons.length,
+      lessonsCompleted,
+      canStart: unlocked && lessons.length > 0 && lessonsCompleted === lessons.length,
+      lessons
+    };
+  });
+}
+
+async function listLessons(config, user) {
+  const state = await loadLessonState(config, user);
+  return { status: 200, body: { levels: buildLevelStates(state) } };
+}
+
+async function completeLesson(config, user, lessonId) {
+  if (typeof lessonId !== "string" || !UUID_PATTERN.test(lessonId)) {
+    return { status: 400, body: { error: "Choose a valid lesson.", code: "invalid_request" } };
+  }
+
+  const levels = buildLevelStates(await loadLessonState(config, user));
+  let target = null;
+  let level = null;
+  for (const item of levels) {
+    const found = item.lessons.find(lesson => lesson.id === lessonId);
+    if (found) {
+      target = found;
+      level = item;
+      break;
+    }
+  }
+  if (!target) {
+    return { status: 404, body: { error: "Lesson not found.", code: "lesson_not_found" } };
+  }
+  if (!level.unlocked) {
+    return { status: 403, body: { error: "This level is still locked.", code: "level_locked" } };
+  }
+  if (target.completed) {
+    return { status: 200, body: { completed: true, lessonId } };
+  }
+  if (target.locked) {
+    return { status: 400, body: { error: "Finish the previous lesson first.", code: "lesson_out_of_order" } };
+  }
+
+  await supabaseRequest(config, "lesson_completions?on_conflict=user_id,lesson_id", {
+    method: "POST",
+    body: { user_id: user.id, lesson_id: lessonId },
+    prefer: "resolution=ignore-duplicates,return=minimal"
+  });
+  return { status: 200, body: { completed: true, lessonId } };
+}
+
+// ---------- Tests ----------
+
 async function startTest(config, user, level) {
   if (!LEVELS.includes(level)) {
     return { status: 400, body: { error: "Choose a valid level.", code: "invalid_request" } };
+  }
+
+  const levelState = buildLevelStates(await loadLessonState(config, user))
+    .find(item => item.level === level);
+  if (!levelState.unlocked) {
+    return { status: 403, body: { error: "This level is still locked.", code: "level_locked" } };
+  }
+  if (!levelState.canStart) {
+    return { status: 403, body: { error: "Complete all lessons in this level first.", code: "lessons_incomplete" } };
   }
 
   const query = new URLSearchParams({
@@ -196,7 +319,7 @@ async function submitTest(config, user, body) {
 
   const idFilter = `in.(${payload.questionIds.join(",")})`;
   const questionQuery = new URLSearchParams({
-    select: "id,correct_option,question,options",
+    select: "id,correct_option",
     id: idFilter,
     level: `eq.${payload.level}`,
     active: "eq.true"
@@ -210,19 +333,6 @@ async function submitTest(config, user, body) {
     count + (answers.get(item.id) === item.correct_option ? 1 : 0), 0);
   const score = Math.round(correctCount / QUESTION_COUNT * 100);
   const passed = score >= PASS_MARK;
-  const questionById = new Map(answerKey.map(question => [question.id, question]));
-  const review = payload.questionIds.map(questionId => {
-    const question = questionById.get(questionId);
-    const selectedChoice = answers.get(questionId);
-    return {
-      id: question.id,
-      question: question.question,
-      options: question.options,
-      selectedChoice,
-      correctChoice: question.correct_option,
-      correct: selectedChoice === question.correct_option
-    };
-  });
   const attemptBody = {
     id: payload.testId,
     user_id: user.id,
@@ -280,8 +390,7 @@ async function submitTest(config, user, body) {
     body: {
       attempt,
       certificate,
-      passMark: PASS_MARK,
-      review
+      passMark: PASS_MARK
     }
   };
 }
@@ -359,6 +468,10 @@ export default {
         result = await submitTest(config, user, body);
       } else if (body.action === "list") {
         result = await listProgress(config, user);
+      } else if (body.action === "list_lessons") {
+        result = await listLessons(config, user);
+      } else if (body.action === "complete_lesson") {
+        result = await completeLesson(config, user, body.lessonId);
       } else if (body.action === "delete_account") {
         const response = await fetch(`${config.url}/auth/v1/admin/users/${user.id}`, {
           method: "DELETE",

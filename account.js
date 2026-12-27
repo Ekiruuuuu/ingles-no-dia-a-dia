@@ -70,6 +70,9 @@
   let activeCertificate = null;
   let currentProgress = null;
   let lastTestResult = null;
+  let currentLessonLevel = null;
+  let lessonLevels = [];
+  let lessonsBusy = false;
   let assessmentBusy = false;
   const accountMessage = { key: "accountLoading", values: {} };
   const authMessageState = { key: "", values: {} };
@@ -162,6 +165,8 @@
       assessmentPanel.hidden = true;
       activeTest = null;
       currentDisplayName = "";
+      lessonLevels = [];
+      applyLevelButtons();
       setAccountMessage("accountLoggedOut");
       return;
     }
@@ -187,9 +192,12 @@
     if (assessmentReady) {
       const progress = await callAssessment({ action: "list" });
       renderProgress(progress);
+      await loadLessons();
       setLearningMessage("");
     } else {
       renderProgress({ attempts: [], certificates: [] });
+      lessonLevels = [];
+      applyLevelButtons();
       setLearningMessage("learningApiUnavailable");
     }
     setAccountMessage("accountConnected");
@@ -245,6 +253,10 @@
     if (error && error.code === "invalid_answers") return "assessmentInvalidAnswers";
     if (error && error.code === "service_unavailable") return "assessmentServiceUnavailable";
     if (error && error.code === "connection_error") return "assessmentConnectionError";
+    if (error && error.code === "level_locked") return "levelLockedError";
+    if (error && error.code === "lessons_incomplete") return "lessonsIncompleteError";
+    if (error && error.code === "lesson_out_of_order") return "lessonOutOfOrderError";
+    if (error && error.code === "lesson_not_found") return "lessonNotFoundError";
     return "assessmentGenericError";
   };
 
@@ -391,9 +403,7 @@
       setLearningMessage(assessmentErrorMessage(error));
     } finally {
       assessmentBusy = false;
-      document.querySelectorAll(".startTest").forEach(button => {
-        button.disabled = !assessmentReady;
-      });
+      applyLevelButtons();
     }
   };
 
@@ -454,22 +464,6 @@
       })
     ));
 
-    if (Array.isArray(result.review)) {
-      const details = makeElement("details", null, "answer-review");
-      details.append(makeElement("summary", t("reviewAnswers")));
-      result.review.forEach((item, index) => {
-        const reviewItem = makeElement("div", null, "answer-review-item");
-        reviewItem.append(makeElement("strong", `${index + 1}. ${item.question}`));
-        if (item.correct) {
-          reviewItem.append(makeElement("p", t("correctAnswer", { answer: item.options[item.correctChoice] })));
-        } else {
-          reviewItem.append(makeElement("p", t("yourAnswer", { answer: item.options[item.selectedChoice] })));
-          reviewItem.append(makeElement("p", t("correctAnswerLabel", { answer: item.options[item.correctChoice] })));
-        }
-        details.append(reviewItem);
-      });
-      assessmentResult.append(details);
-    }
 
     if (result.certificate) {
       const certificateButton = makeElement("button", t("viewPrintCertificate"));
@@ -484,10 +478,111 @@
     submitAssessment.disabled = true;
   };
 
+  const lessonText = value => (value && (value[window.appI18n.language] || value.pt)) || "";
+  const findLevel = level => lessonLevels.find(item => item.level === level);
+
+  const levelStatusKey = item => {
+    if (item.passed) return "levelStatusPassed";
+    if (!item.unlocked) return "levelStatusLocked";
+    if (item.canStart) return "levelStatusReady";
+    return item.lessonsCompleted > 0 ? "levelStatusInProgress" : "levelStatusStart";
+  };
+
+  const renderLevelStatus = () => {
+    document.querySelectorAll(".level-status").forEach(element => {
+      const item = findLevel(element.dataset.statusFor);
+      element.textContent = item
+        ? t(levelStatusKey(item), { done: item.lessonsCompleted, total: item.lessonsTotal })
+        : "";
+    });
+  };
+
+  const applyLevelButtons = () => {
+    document.querySelectorAll(".startTest").forEach(button => {
+      const item = findLevel(button.dataset.level);
+      button.disabled = !assessmentReady || assessmentBusy || !item || !item.canStart;
+    });
+    document.querySelectorAll(".openLessons").forEach(button => {
+      const item = findLevel(button.dataset.level);
+      button.disabled = !assessmentReady || !item || !item.unlocked;
+    });
+    renderLevelStatus();
+  };
+
+  const renderLessonPanel = level => {
+    const item = findLevel(level);
+    if (!item) return;
+    $("lessonHeading").textContent = t("lessonsHeading", { level, levelName: getLevelName(level) });
+    $("lessonProgress").textContent = t("lessonsProgress", { done: item.lessonsCompleted, total: item.lessonsTotal });
+    $("lessonStatus").textContent = !item.unlocked
+      ? t("levelStatusLocked")
+      : item.canStart ? t("lessonsAllDone") : t("lessonsFirstHint");
+
+    const startButton = $("startLevelTest");
+    startButton.textContent = t("startTest");
+    startButton.disabled = !assessmentReady || assessmentBusy || !item.canStart;
+
+    const list = $("lessonList");
+    list.replaceChildren();
+    item.lessons.forEach(lesson => {
+      const card = makeElement("article", null, "lesson");
+      card.append(makeElement("h3", `${lesson.position}. ${lessonText(lesson.title)}`));
+      lessonText(lesson.body).split(/\n\s*\n/).forEach(paragraph => {
+        if (paragraph.trim()) card.append(makeElement("p", paragraph.trim()));
+      });
+      if (lesson.completed) {
+        card.append(makeElement("p", t("lessonDone"), "lesson-done"));
+      } else {
+        const button = makeElement("button", t(lesson.locked ? "lessonLocked" : "markLessonDone"));
+        button.type = "button";
+        button.disabled = lesson.locked || lessonsBusy || !item.unlocked;
+        button.addEventListener("click", () => completeLesson(lesson.id));
+        card.append(button);
+      }
+      list.append(card);
+    });
+  };
+
+  const loadLessons = async () => {
+    if (!currentSession || !assessmentReady) {
+      lessonLevels = [];
+      applyLevelButtons();
+      return;
+    }
+    const result = await callAssessment({ action: "list_lessons" });
+    lessonLevels = Array.isArray(result.levels) ? result.levels : [];
+    applyLevelButtons();
+    if (currentLessonLevel) renderLessonPanel(currentLessonLevel);
+  };
+
+  const completeLesson = async lessonId => {
+    if (lessonsBusy) return;
+    lessonsBusy = true;
+    let errorKey = "";
+    try {
+      await callAssessment({ action: "complete_lesson", lessonId });
+      await loadLessons();
+    } catch (error) {
+      errorKey = assessmentErrorMessage(error);
+    } finally {
+      lessonsBusy = false;
+      if (currentLessonLevel) renderLessonPanel(currentLessonLevel);
+      if (errorKey) $("lessonStatus").textContent = t(errorKey);
+    }
+  };
+
+  const openLessonPanel = level => {
+    currentLessonLevel = level;
+    $("lessonPanel").hidden = false;
+    renderLessonPanel(level);
+    $("lessonPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const refreshProgress = async () => {
     if (!currentSession || !assessmentReady) return;
     const progress = await callAssessment({ action: "list" });
     renderProgress(progress);
+    await loadLessons();
   };
 
   const openAuth = mode => {
@@ -509,6 +604,8 @@
     else if (lastTestResult) showTestResult(lastTestResult);
     setAssessmentMessage(previousAssessmentMessage.key, previousAssessmentMessage.values);
     if (currentProgress) renderProgress(currentProgress);
+    renderLevelStatus();
+    if (currentLessonLevel) renderLessonPanel(currentLessonLevel);
     if (certificateDialog.open && activeCertificate) {
       createCertificateContent($("certificatePreview"), activeCertificate);
       createCertificateContent($("certificatePrint"), activeCertificate);
@@ -533,7 +630,7 @@
     $("openSignup").disabled = false;
     $("openSignin").disabled = false;
     document.querySelectorAll(".startTest").forEach(button => {
-      button.disabled = !assessmentReady;
+      button.disabled = true;
       button.addEventListener("click", () => startTest(button.dataset.level));
     });
     $("openSignup").addEventListener("click", () => openAuth("signup"));
@@ -547,6 +644,17 @@
       learningHub.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     submitAssessment.addEventListener("click", submitTest);
+    document.querySelectorAll(".openLessons").forEach(button => {
+      button.addEventListener("click", () => openLessonPanel(button.dataset.level));
+    });
+    $("startLevelTest").addEventListener("click", () => {
+      if (currentLessonLevel) startTest(currentLessonLevel);
+    });
+    $("backFromLessons").addEventListener("click", () => {
+      $("lessonPanel").hidden = true;
+      currentLessonLevel = null;
+      learningHub.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
 
     $("signOut").addEventListener("click", async () => {
       $("signOut").disabled = true;
@@ -689,7 +797,14 @@
           email: currentSession.user.email,
           displayName: profile.data && profile.data.display_name || currentDisplayName,
           attempts: progress.attempts,
-          certificates: progress.certificates
+          certificates: progress.certificates,
+          lessonProgress: lessonLevels.map(item => ({
+            level: item.level,
+            unlocked: item.unlocked,
+            passed: item.passed,
+            lessonsCompleted: item.lessonsCompleted,
+            lessonsTotal: item.lessonsTotal
+          }))
         };
         const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);

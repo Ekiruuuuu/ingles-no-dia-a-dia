@@ -101,3 +101,35 @@ revoke all on public.profiles, public.assessment_questions, public.test_attempts
 grant select on public.profiles, public.test_attempts, public.certificates to authenticated;
 grant update (display_name) on public.profiles to authenticated;
 grant all on public.profiles, public.assessment_questions, public.test_attempts, public.certificates to service_role;
+
+-- Lessons and lesson progress (level unlocking)
+create table if not exists public.lessons (
+  id uuid primary key default gen_random_uuid(),
+  level text not null check (level in ('A1', 'A2', 'B1', 'B2', 'C1')),
+  position smallint not null check (position > 0),
+  title_pt text not null,
+  title_en text not null,
+  body_pt text not null,
+  body_en text not null,
+  active boolean not null default true,
+  unique (level, position)
+);
+
+create table if not exists public.lesson_completions (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  lesson_id uuid not null references public.lessons(id) on delete cascade,
+  completed_at timestamptz not null default now(),
+  primary key (user_id, lesson_id)
+);
+
+alter table public.lessons enable row level security;
+alter table public.lesson_completions enable row level security;
+
+drop policy if exists "Users can read their own lesson completions" on public.lesson_completions;
+create policy "Users can read their own lesson completions"
+  on public.lesson_completions for select to authenticated
+  using (auth.uid() = user_id);
+
+revoke all on public.lessons, public.lesson_completions from anon, authenticated;
+grant select on public.lesson_completions to authenticated;
+grant all on public.lessons, public.lesson_completions to service_role;
