@@ -21,8 +21,14 @@ const questions = Array.from({ length: 15 }, (_, index) => ({
   correct_option: 0,
   active: true
 }));
+const lessonFixtures = [
+  { id: "11111111-1111-4111-8111-111111111111", level: "A1", position: 1, title_pt: "Um", title_en: "One", body_pt: "Corpo.", body_en: "Body.", active: true },
+  { id: "22222222-2222-4222-8222-222222222222", level: "A1", position: 2, title_pt: "Dois", title_en: "Two", body_pt: "Corpo.", body_en: "Body.", active: true },
+  { id: "33333333-3333-4333-8333-333333333333", level: "A2", position: 1, title_pt: "Três", title_en: "Three", body_pt: "Corpo.", body_en: "Body.", active: true }
+];
 let attempts;
 let certificates;
+let lessonCompletions;
 
 const providerResponse = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -35,6 +41,7 @@ beforeEach(() => {
   process.env.ASSESSMENT_TOKEN_SECRET = "test-assessment-secret-with-at-least-32-characters";
   attempts = [];
   certificates = [];
+  lessonCompletions = [];
 
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
@@ -48,6 +55,21 @@ beforeEach(() => {
 
     assert.equal(options.headers.apikey, "test-secret-key");
     assert.equal(options.headers.Authorization, undefined);
+
+    if (url.pathname.endsWith("/lessons")) {
+      return providerResponse(lessonFixtures.map(({ active, ...lesson }) => lesson));
+    }
+    if (url.pathname.endsWith("/lesson_completions") && options.method === "POST") {
+      const row = JSON.parse(options.body);
+      const exists = lessonCompletions.some(item =>
+        item.user_id === row.user_id && item.lesson_id === row.lesson_id);
+      if (!exists) lessonCompletions.push({ ...row, completed_at: new Date().toISOString() });
+      return new Response(null, { status: 201 });
+    }
+    if (url.pathname.endsWith("/lesson_completions")) {
+      const owner = (url.searchParams.get("user_id") || "").replace(/^eq\./, "");
+      return providerResponse(lessonCompletions.filter(item => item.user_id === owner));
+    }
 
     if (url.pathname.endsWith("/assessment_questions")) {
       if (url.searchParams.get("select").includes("correct_option")) {
@@ -118,45 +140,134 @@ const makeRequest = (body, options = {}) => new Request("https://project.vercel.
   body: options.method && options.method !== "POST" ? undefined : JSON.stringify(body)
 });
 
-const startTest = async (authorization = "Bearer test-token") => {
-  const response = await assessmentApi.fetch(makeRequest(
-    { action: "start", level: "A1" },
-    { authorization }
-  ));
+const completeLessons = async (level = "A1", authorization = "Bearer test-token") => {
+  for (const lesson of lessonFixtures.filter(item => item.level === level)) {
+    const response = await assessmentApi.fetch(makeRequest(
+      { action: "complete_lesson", lessonId: lesson.id },
+      { authorization }
+    ));
+    assert.equal(response.status, 200);
+  }
+};
+
+const startTest = async (level = "A1", authorization = "Bearer test-token") => {
+  await completeLessons(level, authorization);
+  const response = await assessmentApi.fetch(makeRequest({ action: "start", level }, { authorization }));
   assert.equal(response.status, 200);
   return response.json();
 };
 
-test("starts authenticated tests without returning the answer key", async () => {
-  const result = await startTest();
+const answerWith = (test, correctCount) => test.questions.map((question, index) => ({
+  questionId: question.id,
+  choiceIndex: index < correctCount ? 0 : 1
+}));
+
+const submitAnswers = (test, answers, authorization = "Bearer test-token") =>
+  assessmentApi.fetch(makeRequest({ action: "submit", testToken: test.testToken, answers }, { authorization }));
+
+const listLevels = async () => {
+  const response = await assessmentApi.fetch(makeRequest({ action: "list_lessons" }));
+  assert.equal(response.status, 200);
+  return (await response.json()).levels;
+};
+
+test("requires every lesson in the level to be complete before its test starts", async () => {
+  let response = await assessmentApi.fetch(makeRequest({ action: "start", level: "A1" }));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, "lessons_incomplete");
+
+  await completeLessons("A1");
+  response = await assessmentApi.fetch(makeRequest({ action: "start", level: "A1" }));
+  const result = await response.json();
+  assert.equal(response.status, 200);
   assert.equal(result.questions.length, 10);
   assert.equal(result.passMark, 80);
   assert.ok(result.testToken);
   assert.ok(result.questions.every(question => !("correct_option" in question)));
 });
 
-test("scores on the server and issues one certificate for a passing test", async () => {
-  const test = await startTest();
-  const answers = test.questions.map((question, index) => ({
-    questionId: question.id,
-    choiceIndex: index < 8 ? 0 : 1
-  }));
-  const submit = () => assessmentApi.fetch(makeRequest({
-    action: "submit",
-    testToken: test.testToken,
-    answers
-  }));
+test("keeps later levels locked until the previous level is passed", async () => {
+  await completeLessons("A1");
+  const response = await assessmentApi.fetch(makeRequest({ action: "start", level: "A2" }));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, "level_locked");
+});
 
-  let response = await submit();
+test("does not allow lessons from a locked level", async () => {
+  const response = await assessmentApi.fetch(makeRequest({
+    action: "complete_lesson",
+    lessonId: lessonFixtures[2].id
+  }));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, "level_locked");
+  assert.equal(lessonCompletions.length, 0);
+});
+
+test("requires lessons in order within a level", async () => {
+  const response = await assessmentApi.fetch(makeRequest({
+    action: "complete_lesson",
+    lessonId: lessonFixtures[1].id
+  }));
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "lesson_out_of_order");
+  assert.equal(lessonCompletions.length, 0);
+});
+
+test("completing the same lesson twice is harmless", async () => {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await assessmentApi.fetch(makeRequest({
+      action: "complete_lesson",
+      lessonId: lessonFixtures[0].id
+    }));
+    assert.equal(response.status, 200);
+  }
+  assert.equal(lessonCompletions.length, 1);
+});
+
+test("passing a level unlocks the next one, and failing does not", async () => {
+  const failed = await startTest("A1");
+  const failResponse = await submitAnswers(failed, answerWith(failed, 7));
+  assert.equal((await failResponse.json()).attempt.passed, false);
+  let a2 = (await listLevels()).find(item => item.level === "A2");
+  assert.equal(a2.unlocked, false);
+
+  const passing = await startTest("A1");
+  const passResponse = await submitAnswers(passing, answerWith(passing, 8));
+  assert.equal((await passResponse.json()).attempt.passed, true);
+  a2 = (await listLevels()).find(item => item.level === "A2");
+  assert.equal(a2.unlocked, true);
+
+  const lessonResponse = await assessmentApi.fetch(makeRequest({
+    action: "complete_lesson",
+    lessonId: lessonFixtures[2].id
+  }));
+  assert.equal(lessonResponse.status, 200);
+});
+
+test("lesson list reports progress without the answer key", async () => {
+  await completeLessons("A1");
+  const response = await assessmentApi.fetch(makeRequest({ action: "list_lessons" }));
+  const text = await response.text();
+  assert.equal(response.status, 200);
+  assert.doesNotMatch(text, /correct_option|correctChoice/);
+
+  const a1 = JSON.parse(text).levels.find(item => item.level === "A1");
+  assert.equal(a1.lessonsCompleted, 2);
+  assert.equal(a1.canStart, true);
+});
+
+test("scores on the server and issues one certificate for a passing test", async () => {
+  const test = await startTest("A1");
+  let response = await submitAnswers(test, answerWith(test, 8));
   let result = await response.json();
   assert.equal(response.status, 200);
   assert.equal(result.attempt.score, 80);
   assert.equal(result.attempt.passed, true);
   assert.ok(result.certificate.certificate_code.startsWith("BR-EN-"));
-  assert.equal(result.review.length, 10);
-  assert.equal(result.review.filter(item => item.correct).length, 8);
+  assert.equal("review" in result, false);
+  assert.doesNotMatch(JSON.stringify(result), /correct_option|correctChoice/);
 
-  response = await submit();
+  response = await submitAnswers(test, answerWith(test, 8));
   result = await response.json();
   assert.equal(result.attempt.score, 80);
   assert.equal(certificates.length, 1);
@@ -164,16 +275,8 @@ test("scores on the server and issues one certificate for a passing test", async
 });
 
 test("does not award a certificate below the pass mark", async () => {
-  const test = await startTest();
-  const answers = test.questions.map((question, index) => ({
-    questionId: question.id,
-    choiceIndex: index < 7 ? 0 : 1
-  }));
-  const response = await assessmentApi.fetch(makeRequest({
-    action: "submit",
-    testToken: test.testToken,
-    answers
-  }));
+  const test = await startTest("A1");
+  const response = await submitAnswers(test, answerWith(test, 7));
   const result = await response.json();
 
   assert.equal(result.attempt.score, 70);
@@ -183,20 +286,13 @@ test("does not award a certificate below the pass mark", async () => {
 });
 
 test("binds signed tests to the authenticated user and rejects incomplete answers", async () => {
-  const test = await startTest();
+  const test = await startTest("A1");
   const answers = test.questions.map(question => ({ questionId: question.id, choiceIndex: 0 }));
-  let response = await assessmentApi.fetch(makeRequest({
-    action: "submit",
-    testToken: test.testToken,
-    answers
-  }, { authorization: "Bearer other-token" }));
+
+  let response = await submitAnswers(test, answers, "Bearer other-token");
   assert.equal(response.status, 400);
 
-  response = await assessmentApi.fetch(makeRequest({
-    action: "submit",
-    testToken: test.testToken,
-    answers: answers.slice(0, 9)
-  }));
+  response = await submitAnswers(test, answers.slice(0, 9));
   assert.equal(response.status, 400);
   assert.equal(attempts.length, 0);
 });

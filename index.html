@@ -83,6 +83,10 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
 @media print{body *{visibility:hidden!important}#certificatePrint,#certificatePrint *{visibility:visible!important}#certificatePrint{display:block!important;position:absolute;inset:0;padding:24mm;background:#fff;color:#17231e}}
 @media(max-width:520px){main{padding:24px 14px 36px}.card{padding:14px}button{flex:1 1 auto}.card-actions{align-items:stretch}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+.lesson{padding:14px;border:1px solid var(--border);border-radius:12px;margin:10px 0}
+.lesson h3{margin:0 0 6px;font-size:1rem}
+.lesson p{margin:8px 0}
+.lesson-done{color:var(--accent);font-weight:700}
 </style>
 </head>
 <body>
@@ -138,16 +142,29 @@ dialog::backdrop{background:rgba(12,24,17,.62)}
       <div class="stat"><strong id="certificateCount">0</strong><span data-i18n="certificates">certificados</span></div>
     </div>
     <div class="levels">
-      <article class="level-card"><h3>A1</h3><p data-i18n="levelBeginner">Iniciante</p><button class="startTest" data-level="A1" type="button" data-i18n="startTest">Fazer teste</button></article>
-      <article class="level-card"><h3>A2</h3><p data-i18n="levelBasic">Básico</p><button class="startTest" data-level="A2" type="button" data-i18n="startTest">Fazer teste</button></article>
-      <article class="level-card"><h3>B1</h3><p data-i18n="levelIntermediate">Intermediário</p><button class="startTest" data-level="B1" type="button" data-i18n="startTest">Fazer teste</button></article>
-      <article class="level-card"><h3>B2</h3><p data-i18n="levelUpperIntermediate">Intermediário avançado</p><button class="startTest" data-level="B2" type="button" data-i18n="startTest">Fazer teste</button></article>
-      <article class="level-card"><h3>C1</h3><p data-i18n="levelAdvanced">Avançado</p><button class="startTest" data-level="C1" type="button" data-i18n="startTest">Fazer teste</button></article>
+      <article class="level-card"><h3>A1</h3><p data-i18n="levelBeginner">Iniciante</p><p class="hint level-status" data-status-for="A1"></p><button class="openLessons" data-level="A1" type="button" data-i18n="viewLessons">Ver lições</button><button class="startTest" data-level="A1" type="button" data-i18n="startTest">Fazer teste</button></article>
+      <article class="level-card"><h3>A2</h3><p data-i18n="levelBasic">Básico</p><p class="hint level-status" data-status-for="A2"></p><button class="openLessons" data-level="A2" type="button" data-i18n="viewLessons">Ver lições</button><button class="startTest" data-level="A2" type="button" data-i18n="startTest">Fazer teste</button></article>
+      <article class="level-card"><h3>B1</h3><p data-i18n="levelIntermediate">Intermediário</p><p class="hint level-status" data-status-for="B1"></p><button class="openLessons" data-level="B1" type="button" data-i18n="viewLessons">Ver lições</button><button class="startTest" data-level="B1" type="button" data-i18n="startTest">Fazer teste</button></article>
+      <article class="level-card"><h3>B2</h3><p data-i18n="levelUpperIntermediate">Intermediário avançado</p><p class="hint level-status" data-status-for="B2"></p><button class="openLessons" data-level="B2" type="button" data-i18n="viewLessons">Ver lições</button><button class="startTest" data-level="B2" type="button" data-i18n="startTest">Fazer teste</button></article>
+      <article class="level-card"><h3>C1</h3><p data-i18n="levelAdvanced">Avançado</p><p class="hint level-status" data-status-for="C1"></p><button class="openLessons" data-level="C1" type="button" data-i18n="viewLessons">Ver lições</button><button class="startTest" data-level="C1" type="button" data-i18n="startTest">Fazer teste</button></article>
     </div>
     <h3 data-i18n="myCertificates">Meus certificados</h3>
     <ul id="certificateList" class="list"><li class="hint" data-i18n="noCertificatesYet">Seus certificados aprovados aparecerão aqui.</li></ul>
     <h3 data-i18n="recentTests">Testes recentes</h3>
     <ul id="attemptList" class="list"><li class="hint" data-i18n="noResultsYet">Seus resultados aparecerão aqui.</li></ul>
+  </section>
+
+  <section class="card" id="lessonPanel" aria-labelledby="lessonHeading" hidden>
+    <div class="card-heading">
+      <h2 id="lessonHeading">Lições</h2>
+      <span id="lessonProgress" class="step"></span>
+    </div>
+    <p id="lessonStatus" class="hint" role="status" aria-live="polite"></p>
+    <div id="lessonList"></div>
+    <div class="row">
+      <button id="startLevelTest" class="primary" type="button" disabled data-i18n="startTest">Fazer teste</button>
+      <button id="backFromLessons" type="button" data-i18n="backToLevels">Voltar aos níveis</button>
+    </div>
   </section>
 
   <section class="card" id="assessmentPanel" aria-labelledby="assessmentHeading" hidden>
