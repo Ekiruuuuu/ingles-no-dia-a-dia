@@ -19,6 +19,7 @@ const questions = Array.from({ length: 15 }, (_, index) => ({
   question: `Question ${index + 1}`,
   options: ["Correct", "Wrong one", "Wrong two", "Wrong three"],
   correct_option: 0,
+  topic: "to_be",
   active: true
 }));
 const lessonFixtures = [
@@ -29,6 +30,7 @@ const lessonFixtures = [
 let attempts;
 let certificates;
 let lessonCompletions;
+let studyDays;
 
 const providerResponse = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -42,6 +44,7 @@ beforeEach(() => {
   attempts = [];
   certificates = [];
   lessonCompletions = [];
+  studyDays = [];
 
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
@@ -58,6 +61,15 @@ beforeEach(() => {
 
     if (url.pathname.endsWith("/lessons")) {
       return providerResponse(lessonFixtures.map(({ active, ...lesson }) => lesson));
+    }
+    if (url.pathname.endsWith("/study_days") && options.method === "POST") {
+      const row = JSON.parse(options.body);
+      if (!studyDays.some(item => item.user_id === row.user_id && item.day === row.day)) studyDays.push(row);
+      return new Response(null, { status: 201 });
+    }
+    if (url.pathname.endsWith("/study_days")) {
+      const owner = (url.searchParams.get("user_id") || "").replace(/^eq\./, "");
+      return providerResponse(studyDays.filter(item => item.user_id === owner).map(item => ({ day: item.day })));
     }
     if (url.pathname.endsWith("/lesson_completions") && options.method === "POST") {
       const row = JSON.parse(options.body);
@@ -77,7 +89,7 @@ beforeEach(() => {
         const ids = filter.replace(/^in\.\(/, "").replace(/\)$/, "").split(",");
         return providerResponse(questions
           .filter(question => ids.includes(question.id) && question.active)
-          .map(({ id, correct_option, question, options }) => ({ id, correct_option, question, options })));
+          .map(({ id, correct_option, question, options, topic }) => ({ id, correct_option, question, options, topic })));
       }
       const level = (url.searchParams.get("level") || "").replace(/^eq\./, "");
       return providerResponse(questions
@@ -266,6 +278,7 @@ test("scores on the server and issues one certificate for a passing test", async
   assert.ok(result.certificate.certificate_code.startsWith("BR-EN-"));
   assert.equal("review" in result, false);
   assert.doesNotMatch(JSON.stringify(result), /correct_option|correctChoice/);
+  assert.deepEqual(result.weakTopics, [{ topic: "to_be", missed: 2 }]);
 
   response = await submitAnswers(test, answerWith(test, 8));
   result = await response.json();
@@ -315,4 +328,45 @@ test("deletes the authenticated account through Supabase Admin", async () => {
   const response = await assessmentApi.fetch(makeRequest({ action: "delete_account" }));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).deleted, true);
+});
+
+const shiftDay = (day, count) => {
+  const date = new Date(day + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
+};
+const todayUtc = () => new Date().toISOString().slice(0, 10);
+
+const completeLessonOn = async (lessonId, localDate) => {
+  const response = await assessmentApi.fetch(makeRequest({ action: "complete_lesson", lessonId, localDate }));
+  assert.equal(response.status, 200);
+};
+
+const streakToday = async () => {
+  const response = await assessmentApi.fetch(makeRequest({ action: "list_lessons", localDate: todayUtc() }));
+  return (await response.json()).streak;
+};
+
+test("a finished lesson counts for its day, and consecutive days build a streak", async () => {
+  const today = todayUtc();
+  await completeLessonOn(lessonFixtures[0].id, shiftDay(today, -1));
+  await completeLessonOn(lessonFixtures[1].id, today);
+  assert.deepEqual(await streakToday(), { current: 2, todayDone: true });
+});
+
+test("yesterday keeps the streak alive until today's lesson is done", async () => {
+  await completeLessonOn(lessonFixtures[0].id, shiftDay(todayUtc(), -1));
+  assert.deepEqual(await streakToday(), { current: 1, todayDone: false });
+});
+
+test("a missed day resets the streak to zero", async () => {
+  await completeLessonOn(lessonFixtures[0].id, shiftDay(todayUtc(), -2));
+  assert.deepEqual(await streakToday(), { current: 0, todayDone: false });
+});
+
+test("completing an already finished lesson does not add another day", async () => {
+  const today = todayUtc();
+  await completeLessonOn(lessonFixtures[0].id, shiftDay(today, -1));
+  await completeLessonOn(lessonFixtures[0].id, today);
+  assert.equal(studyDays.length, 1);
 });

@@ -133,3 +133,24 @@ create policy "Users can read their own lesson completions"
 revoke all on public.lessons, public.lesson_completions from anon, authenticated;
 grant select on public.lesson_completions to authenticated;
 grant all on public.lessons, public.lesson_completions to service_role;
+
+-- Topic for each question (used for revision hints)
+alter table public.assessment_questions add column if not exists topic text;
+
+-- Days a learner finished at least one lesson (used for the streak)
+create table if not exists public.study_days (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  primary key (user_id, day)
+);
+
+alter table public.study_days enable row level security;
+
+drop policy if exists "Users can read their own study days" on public.study_days;
+create policy "Users can read their own study days"
+  on public.study_days for select to authenticated
+  using (auth.uid() = user_id);
+
+revoke all on public.study_days from anon, authenticated;
+grant select on public.study_days to authenticated;
+grant all on public.study_days to service_role;
