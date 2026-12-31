@@ -617,10 +617,22 @@
     }
   };
 
-  const openLessonPanel = level => {
+  const openLessonPanel = async level => {
     currentLessonLevel = level;
     $("lessonPanel").hidden = false;
-    renderLessonPanel(level);
+    // If the lesson data isn't in memory, load it again before drawing the panel.
+    if (!findLevel(level)) {
+      try {
+        await loadLessons();
+      } catch (error) {
+        // handled below
+      }
+    }
+    if (findLevel(level)) {
+      renderLessonPanel(level);
+    } else {
+      $("lessonStatus").textContent = t("lessonsLoadFailed");
+    }
     $("lessonPanel").scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
