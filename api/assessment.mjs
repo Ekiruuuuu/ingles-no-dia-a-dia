@@ -16,11 +16,18 @@ const json = (data, status, headers) =>
     }
   });
 
+// The live learner site is always allowed, so the API keeps working even if the
+// ALLOWED_ORIGINS setting is missing or mistyped. Extra origins can still be added there.
+const DEFAULT_ALLOWED_ORIGINS = ["https://ekiruuuu.github.io", "http://127.0.0.1:4173"];
+
 function getCorsHeaders(origin) {
-  const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
-    .split(",")
-    .map(value => value.trim())
-    .filter(Boolean);
+  const allowedOrigins = [
+    ...DEFAULT_ALLOWED_ORIGINS,
+    ...(process.env.ALLOWED_ORIGINS || "")
+      .split(",")
+      .map(value => value.trim())
+      .filter(Boolean)
+  ];
 
   if (!origin || !allowedOrigins.includes(origin)) return null;
   return {
@@ -119,6 +126,38 @@ function verifyPayload(token, secret) {
   return payload;
 }
 
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const utcToday = () => new Date().toISOString().slice(0, 10);
+const isValidDay = value => typeof value === "string" && DAY_PATTERN.test(value) &&
+  !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+// Accept only a day within two days of the server's clock, so the streak can't be pushed far into the future.
+const isRecentDay = value => isValidDay(value) &&
+  Math.abs(Date.parse(value + "T00:00:00Z") - Date.parse(utcToday() + "T00:00:00Z")) <= 2 * DAY_MS;
+const addDays = (day, count) => {
+  const date = new Date(day + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
+};
+
+// Consecutive days up to today. Yesterday keeps the streak alive until today's lesson is done.
+function computeStreak(days, today) {
+  const done = new Set(days);
+  let cursor = done.has(today) ? today : addDays(today, -1);
+  let current = 0;
+  while (done.has(cursor)) {
+    current++;
+    cursor = addDays(cursor, -1);
+  }
+  return { current, todayDone: done.has(today) };
+}
+
+async function loadStudyDays(config, user) {
+  const query = new URLSearchParams({ select: "day", user_id: `eq.${user.id}` });
+  const rows = await supabaseRequest(config, `study_days?${query}`);
+  return Array.isArray(rows) ? rows.map(row => row.day) : [];
+}
+
 // ---------- Lessons and level unlocking ----------
 
 // Loads lessons, the learner's completed lessons, and levels they have passed.
@@ -189,12 +228,17 @@ function buildLevelStates(state) {
   });
 }
 
-async function listLessons(config, user) {
+async function listLessons(config, user, localDate) {
   const state = await loadLessonState(config, user);
-  return { status: 200, body: { levels: buildLevelStates(state) } };
+  const days = await loadStudyDays(config, user);
+  const today = isRecentDay(localDate) ? localDate : utcToday();
+  return {
+    status: 200,
+    body: { levels: buildLevelStates(state), streak: computeStreak(days, today) }
+  };
 }
 
-async function completeLesson(config, user, lessonId) {
+async function completeLesson(config, user, lessonId, localDate) {
   if (typeof lessonId !== "string" || !UUID_PATTERN.test(lessonId)) {
     return { status: 400, body: { error: "Choose a valid lesson.", code: "invalid_request" } };
   }
@@ -228,6 +272,13 @@ async function completeLesson(config, user, lessonId) {
     body: { user_id: user.id, lesson_id: lessonId },
     prefer: "resolution=ignore-duplicates,return=minimal"
   });
+  if (isRecentDay(localDate)) {
+    await supabaseRequest(config, "study_days?on_conflict=user_id,day", {
+      method: "POST",
+      body: { user_id: user.id, day: localDate },
+      prefer: "resolution=ignore-duplicates,return=minimal"
+    });
+  }
   return { status: 200, body: { completed: true, lessonId } };
 }
 
@@ -319,7 +370,7 @@ async function submitTest(config, user, body) {
 
   const idFilter = `in.(${payload.questionIds.join(",")})`;
   const questionQuery = new URLSearchParams({
-    select: "id,correct_option",
+    select: "id,correct_option,topic",
     id: idFilter,
     level: `eq.${payload.level}`,
     active: "eq.true"
@@ -331,6 +382,17 @@ async function submitTest(config, user, body) {
 
   const correctCount = answerKey.reduce((count, item) =>
     count + (answers.get(item.id) === item.correct_option ? 1 : 0), 0);
+
+  // Count missed questions per topic. This never reveals which option was correct.
+  const missedByTopic = new Map();
+  for (const item of answerKey) {
+    if (answers.get(item.id) !== item.correct_option && item.topic) {
+      missedByTopic.set(item.topic, (missedByTopic.get(item.topic) || 0) + 1);
+    }
+  }
+  const weakTopics = [...missedByTopic.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([topic, missed]) => ({ topic, missed }));
   const score = Math.round(correctCount / QUESTION_COUNT * 100);
   const passed = score >= PASS_MARK;
   const attemptBody = {
@@ -390,7 +452,8 @@ async function submitTest(config, user, body) {
     body: {
       attempt,
       certificate,
-      passMark: PASS_MARK
+      passMark: PASS_MARK,
+      weakTopics
     }
   };
 }
@@ -469,9 +532,9 @@ export default {
       } else if (body.action === "list") {
         result = await listProgress(config, user);
       } else if (body.action === "list_lessons") {
-        result = await listLessons(config, user);
+        result = await listLessons(config, user, body.localDate);
       } else if (body.action === "complete_lesson") {
-        result = await completeLesson(config, user, body.lessonId);
+        result = await completeLesson(config, user, body.lessonId, body.localDate);
       } else if (body.action === "delete_account") {
         const response = await fetch(`${config.url}/auth/v1/admin/users/${user.id}`, {
           method: "DELETE",

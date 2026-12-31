@@ -73,6 +73,7 @@
   let currentLessonLevel = null;
   let lessonLevels = [];
   let lessonsBusy = false;
+  let lessonStreak = null;
   let assessmentBusy = false;
   const accountMessage = { key: "accountLoading", values: {} };
   const authMessageState = { key: "", values: {} };
@@ -465,6 +466,17 @@
     ));
 
 
+    if (Array.isArray(result.weakTopics) && result.weakTopics.length) {
+      const revise = makeElement("div", null, "revise-topics");
+      revise.append(makeElement("p", t("reviseTopicsTitle")));
+      const list = makeElement("ul", null);
+      result.weakTopics.forEach(item => {
+        list.append(makeElement("li", `${t("topic_" + item.topic)} (${item.missed})`));
+      });
+      revise.append(list);
+      assessmentResult.append(revise);
+    }
+
     if (result.certificate) {
       const certificateButton = makeElement("button", t("viewPrintCertificate"));
       certificateButton.type = "button";
@@ -543,15 +555,49 @@
     });
   };
 
+  // The learner's own calendar date, so a day ends at their midnight.
+  const todayLocal = () => {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${now.getFullYear()}-${month}-${day}`;
+  };
+
+  const renderStreak = () => {
+    const panel = $("streakPanel");
+    if (!panel) return;
+    if (!lessonStreak || !assessmentReady || !currentSession) {
+      panel.hidden = true;
+      return;
+    }
+    const days = lessonStreak.current;
+    let text;
+    if (lessonStreak.todayDone) {
+      text = t("streakDone", { days });
+    } else if (days === 0) {
+      text = t("streakStart");
+    } else {
+      text = new Date().getHours() >= 18
+        ? t("streakReminderEvening", { days })
+        : t("streakReminderDay", { days });
+    }
+    panel.hidden = false;
+    $("streakText").textContent = text;
+  };
+
   const loadLessons = async () => {
     if (!currentSession || !assessmentReady) {
       lessonLevels = [];
+      lessonStreak = null;
       applyLevelButtons();
+      renderStreak();
       return;
     }
-    const result = await callAssessment({ action: "list_lessons" });
+    const result = await callAssessment({ action: "list_lessons", localDate: todayLocal() });
     lessonLevels = Array.isArray(result.levels) ? result.levels : [];
+    lessonStreak = result.streak || null;
     applyLevelButtons();
+    renderStreak();
     if (currentLessonLevel) renderLessonPanel(currentLessonLevel);
   };
 
@@ -560,7 +606,7 @@
     lessonsBusy = true;
     let errorKey = "";
     try {
-      await callAssessment({ action: "complete_lesson", lessonId });
+      await callAssessment({ action: "complete_lesson", lessonId, localDate: todayLocal() });
       await loadLessons();
     } catch (error) {
       errorKey = assessmentErrorMessage(error);
@@ -571,10 +617,22 @@
     }
   };
 
-  const openLessonPanel = level => {
+  const openLessonPanel = async level => {
     currentLessonLevel = level;
     $("lessonPanel").hidden = false;
-    renderLessonPanel(level);
+    // If the lesson data isn't in memory, load it again before drawing the panel.
+    if (!findLevel(level)) {
+      try {
+        await loadLessons();
+      } catch (error) {
+        // handled below
+      }
+    }
+    if (findLevel(level)) {
+      renderLessonPanel(level);
+    } else {
+      $("lessonStatus").textContent = t("lessonsLoadFailed");
+    }
     $("lessonPanel").scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -605,6 +663,7 @@
     setAssessmentMessage(previousAssessmentMessage.key, previousAssessmentMessage.values);
     if (currentProgress) renderProgress(currentProgress);
     renderLevelStatus();
+    renderStreak();
     if (currentLessonLevel) renderLessonPanel(currentLessonLevel);
     if (certificateDialog.open && activeCertificate) {
       createCertificateContent($("certificatePreview"), activeCertificate);
