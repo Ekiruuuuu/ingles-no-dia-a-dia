@@ -16,11 +16,18 @@ const json = (data, status, headers) =>
     }
   });
 
+// The live learner site is always allowed, so the API keeps working even if the
+// ALLOWED_ORIGINS setting is missing or mistyped. Extra origins can still be added there.
+const DEFAULT_ALLOWED_ORIGINS = ["https://ekiruuuu.github.io", "http://127.0.0.1:4173"];
+
 function getCorsHeaders(origin) {
-  const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
-    .split(",")
-    .map(value => value.trim())
-    .filter(Boolean);
+  const allowedOrigins = [
+    ...DEFAULT_ALLOWED_ORIGINS,
+    ...(process.env.ALLOWED_ORIGINS || "")
+      .split(",")
+      .map(value => value.trim())
+      .filter(Boolean)
+  ];
 
   if (!origin || !allowedOrigins.includes(origin)) return null;
   return {
